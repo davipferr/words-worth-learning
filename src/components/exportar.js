@@ -40,7 +40,7 @@ export function tsvAnki(palavras, frases, lingua, codigo = "pt") {
     // Example sentence in front, its translation behind (or a note to look it
     // up), plus which word the card is about. Words without any example fall
     // back to word / definitions.
-    const rodape = `<div style="opacity:.6;font-size:.8em"><b>${esc(p.lema)}</b> · nº ${p.rank} em frequência</div>`;
+    const rodape = `<div style="opacity:.6;font-size:.8em"><b>${esc(p.palavra)}</b> · nº ${p.rank} em frequência</div>`;
     let frente, verso;
     if (f) {
       const t = traducao(f, codigo);
@@ -48,7 +48,7 @@ export function tsvAnki(palavras, frases, lingua, codigo = "pt") {
       verso = `<div style="font-size:1.5em">${t ? esc(t) : `<i style="opacity:.6">(without translation)</i>`}</div>${rodape}`;
     } else {
       const defs = (p.definicao || "").split(" · ").map((g) => `<li>${esc(g)}</li>`).join("");
-      frente = `<div style="font-size:2em">${esc(p.lema)}</div><div style="opacity:.6">${esc(p.classe_pt)}</div>`;
+      frente = `<div style="font-size:2em">${esc(p.palavra)}</div><div style="opacity:.6">${esc(p.classe_pt)}</div>`;
       verso = `<ol style="text-align:left">${defs}</ol>${rodape}`;
     }
     const tags = [`wwl::${lingua.codigo}`, `classe::${p.classe_pt.replace(/ /g, "_")}`].join(" ");
@@ -70,7 +70,7 @@ export function baixar(nome, texto) {
   return nome;
 }
 
-const LINGUAS_POLIGLOTA = [["en", "Inglês"], ["es", "Espanhol"], ["fr", "Francês"], ["it", "Italiano"], ["de", "Alemão"], ["ja", "Japonês"], ["zh", "Chinês"]];
+const LINGUAS_POLIGLOTA = [["en", "Inglês"], ["es", "Espanhol"], ["fr", "Francês"], ["it", "Italiano"], ["de", "Alemão"], ["ja", "Japonês"], ["zh", "Chinês (Mandarim)"]];
 
 /** Concepts as an Anki text import: Portuguese word in front, five languages behind. */
 export function tsvPoliglota(conceitos) {

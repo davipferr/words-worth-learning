@@ -11,5 +11,7 @@ for lang in selected():
     rows = anki.cards(frames.palavras(lang), frames.frases(lang)).to_dicts()
     for band in anki.BANDS:
         decks[anki.file_name(lang, band)] = anki.deck_bytes(rows, lang, band)
+        if lang.code == "zh":
+            decks[anki.file_name(lang, band, tradicional=True)] = anki.deck_bytes(rows, lang, band, tradicional=True)
 sys.stdout.buffer.write(anki.archive(decks))
 sys.stdout.buffer.flush()

@@ -20,9 +20,10 @@ for lang in selected():
             pl.col("lema").map_elements(lambda w, lang=lang: anki.guid(lang, w), return_dtype=pl.String).alias("guid"),
             band,
         ).select(
-            "lingua", "rank", "lema", "classe", "classe_pt", "genero", "ipa", "definicao", "etimo",
+            # ``lema`` is the key; ``palavra`` what pages show (Chinese: in the chosen script).
+            "lingua", "rank", "lema", pl.col("lema").alias("palavra"), pl.col("lema_trad").alias("palavra_trad"), "classe", "classe_pt", "genero", "ipa", "definicao", "etimo",
             "contagem", "por_milhao", "cobertura", "n_formas", "formas",
-            "frase", "forma", "traducao", "frase_id", "faixa", "guid",
+            "frase", "frase_trad", "forma", "forma_trad", "traducao", "frase_id", "faixa", "guid",
         )  # fmt: skip
     )
 emit_parquet(pl.concat(out))

@@ -7,6 +7,7 @@ title: Baralhos Anki
 ```js
 import {parquet} from "../components/parquet.js";
 import {destaque, GENEROS, LINGUAS, num, rows} from "../components/format.js";
+import {naEscrita, seletorEscrita, TRADICIONAL} from "../components/escrita.js";
 
 const resumo = await FileAttachment("../data/resumo.json").json();
 const palavras = rows(await parquet(FileAttachment("../data/palavras.parquet")));
@@ -52,9 +53,23 @@ const arquivos = {
   "zh-0501-1000.apkg": FileAttachment("../data/decks/zh-0501-1000.apkg"),
   "zh-1001-2000.apkg": FileAttachment("../data/decks/zh-1001-2000.apkg"),
   "zh-2001-3000.apkg": FileAttachment("../data/decks/zh-2001-3000.apkg"),
-  "zh-3001-5000.apkg": FileAttachment("../data/decks/zh-3001-5000.apkg")
+  "zh-3001-5000.apkg": FileAttachment("../data/decks/zh-3001-5000.apkg"),
+  "zh-tradicional-0001-0500.apkg": FileAttachment("../data/decks/zh-tradicional-0001-0500.apkg"),
+  "zh-tradicional-0501-1000.apkg": FileAttachment("../data/decks/zh-tradicional-0501-1000.apkg"),
+  "zh-tradicional-1001-2000.apkg": FileAttachment("../data/decks/zh-tradicional-1001-2000.apkg"),
+  "zh-tradicional-2001-3000.apkg": FileAttachment("../data/decks/zh-tradicional-2001-3000.apkg"),
+  "zh-tradicional-3001-5000.apkg": FileAttachment("../data/decks/zh-tradicional-3001-5000.apkg")
 };
 const linguas = LINGUAS.filter((l) => resumo.linguas.some((r) => r.codigo === l.codigo));
+```
+
+```js
+const escrita = view(seletorEscrita());
+```
+
+```js
+// The Chinese decks come in both scripts; the others have one file per band.
+const nomeArquivo = (l, b) => (l.codigo === "zh" && escrita === TRADICIONAL ? b.arquivo.replace("zh-", "zh-tradicional-") : b.arquivo);
 ```
 
 ```js
@@ -63,7 +78,7 @@ html`<div class="grid grid-cols-${Math.min(linguas.length, 3)}">${linguas.map((l
   return html`<div class="card baralhos">
     <h2>${l.nome}</h2>
     <ul>${r.baralhos.map(
-      (b) => html`<li><a href=${arquivos[b.arquivo].href} download=${b.arquivo}>Palavras ${num(b.de)}–${num(b.ate)}</a> <span class="muted small">${num(b.ate - b.de + 1)} cartões</span></li>`
+      (b) => html`<li><a href=${arquivos[nomeArquivo(l, b)].href} download=${nomeArquivo(l, b)}>Palavras ${num(b.de)}–${num(b.ate)}</a> <span class="muted small">${num(b.ate - b.de + 1)} cartões</span></li>`
     )}</ul>
     <p class="muted small">Com as 500 primeiras você reconhece ${Math.round(r.cobertura_em["500"] * 100)}% do que se fala; com as 5.000, ${Math.round(r.cobertura_em["5000"] * 100)}%.</p>
   </div>`;
@@ -76,6 +91,8 @@ html`<div class="grid grid-cols-${Math.min(linguas.length, 3)}">${linguas.map((l
 2. Baixe um baralho acima e abra o arquivo `.apkg`, ou use **Arquivo → Importar** no Anki.
 3. Os baralhos aparecem como *Palavras que valem a pena › Língua › faixa*. Estude a faixa 1–500 primeiro.
 
+As duas versões do chinês têm os mesmos cartões. Para trocar a escrita de um baralho que você já usa, importe a outra versão pedindo para atualizar as notas existentes: o texto muda, e o histórico fica.
+
 ## O cartão
 
 A frente mostra a palavra e a classe, e o Anki a lê em voz alta com as vozes do seu sistema (o recurso `{{tts}}` do Anki; nenhum áudio vem no arquivo). O verso traz a pronúncia em IPA, as definições do Wiktionary como estão escritas lá, uma frase de exemplo do Tatoeba com tradução e as formas mais comuns da palavra.
@@ -85,16 +102,16 @@ const lingua = view(Inputs.radio(linguas, {label: "Exemplo em", format: (l) => l
 ```
 
 ```js
-const ex = palavras.filter((d) => d.lingua === lingua.codigo && d.frase).sort((a, b) => a.rank - b.rank)[40];
+const ex = naEscrita(palavras.filter((d) => d.lingua === lingua.codigo && d.frase).sort((a, b) => a.rank - b.rank).slice(40, 41), escrita, "palavra", "frase", "forma")[0];
 ```
 
 ```js
 html`<div class="cartoes">
   <div class="cartao"><div class="rotulo">Frente</div>
-    <div class="c-palavra">${ex.lema}</div><div class="c-classe">${ex.classe_pt}</div><div class="c-som">🔊 lida em voz alta</div>
+    <div class="c-palavra">${ex.palavra}</div><div class="c-classe">${ex.classe_pt}</div><div class="c-som">🔊 lida em voz alta</div>
   </div>
   <div class="cartao"><div class="rotulo">Verso</div>
-    <div class="c-palavra">${ex.lema}</div><div class="c-classe">${ex.classe_pt}${ex.genero ? `, ${GENEROS[ex.genero] ?? ex.genero}` : ""}</div>
+    <div class="c-palavra">${ex.palavra}</div><div class="c-classe">${ex.classe_pt}${ex.genero ? `, ${GENEROS[ex.genero] ?? ex.genero}` : ""}</div>
     <hr>
     ${ex.ipa ? html`<div class="c-ipa">${ex.ipa}</div>` : ""}
     <ol class="c-def">${ex.definicao.split(" · ").map((g) => html`<li>${g}</li>`)}</ol>

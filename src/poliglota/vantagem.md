@@ -9,6 +9,7 @@ import {parquet} from "../components/parquet.js";
 import {num, pct, resultados, rows} from "../components/format.js";
 import {palette} from "../components/palette.js";
 import {ALVOS, barrasOrigem, marca, matriz, NOMES, ORIGENS} from "../components/poliglota.js";
+import {naEscrita, seletorEscrita} from "../components/escrita.js";
 
 const vantagem = rows(await parquet(FileAttachment("../data/poliglota/vantagem.parquet")));
 const pares = rows(await parquet(FileAttachment("../data/poliglota/pares.parquet")));
@@ -111,7 +112,9 @@ const doPar = par.origem === par.alvo
         return {
           rank: c?.[`rank_${par.alvo}`] ?? c?.rank_en,
           alvo: direto ? d.palavra_b : d.palavra_a,
+          alvo_trad: direto ? d.palavra_b_trad : d.palavra_a_trad,
           origem: direto ? d.palavra_a : d.palavra_b,
+          origem_trad: direto ? d.palavra_a_trad : d.palavra_b_trad,
           classe: d.classe,
           conceito: d.conceito
         };
@@ -126,11 +129,21 @@ const conceitosPor = new Map(conceitos.map((d) => [d.conceito, d]));
 
 ```js
 const mostrados = doPar.filter((d) => classeFiltro.includes(d.classe));
-const busca = view(Inputs.search(mostrados, {placeholder: "Buscar palavra…", columns: ["alvo", "origem", "conceito"], format: resultados, width: 300}));
+const busca = view(Inputs.search(mostrados, {placeholder: "Buscar palavra…", columns: ["alvo", "alvo_trad", "origem", "origem_trad", "conceito"], format: resultados, width: 300}));
 ```
 
 ```js
-Inputs.table(busca, {
+const seletor = seletorEscrita();
+const escrita = Generators.input(seletor);
+```
+
+```js
+// Only when one of the two languages is Chinese.
+par.origem === "zh" || par.alvo === "zh" ? seletor : html`<span></span>`
+```
+
+```js
+Inputs.table(naEscrita(busca, escrita, "alvo", "origem"), {
   columns: ["rank", "alvo", "origem", "classe", "conceito"],
   header: {rank: "Nº", alvo: NOMES[par.alvo], origem: NOMES[par.origem], classe: "Semelhança", conceito: "Conceito (inglês)"},
   format: {rank: num, classe: (d) => marca(d, pal)},

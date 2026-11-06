@@ -1,6 +1,6 @@
 # Palavras que valem a pena (words worth learning)
 
-A static site that answers **which words should I learn first?** for English, Spanish, French, Italian, German, Japanese and Chinese, turns the answer into **Anki decks**, and measures **how much one language gives you of another** (Portuguese included as the starting point). It counts every word in OpenSubtitles (movie and TV subtitles), groups the inflected forms of each dictionary word ("estoy", "estaba", "estuvo" → *estar*) and ranks the 5,000 most useful words per language. Built with a Python pipeline (**Polars**, **genanki**) and **Observable Framework** (Observable Plot for charts, DuckDB-WASM for in-browser SQL). The site is in Portuguese.
+A static site that answers **which words should I learn first?** for English, Spanish, French, Italian, German, Japanese and Chinese (Mandarin), turns the answer into **Anki decks**, and measures **how much one language gives you of another** (Portuguese included as the starting point). It counts every word in OpenSubtitles (movie and TV subtitles), groups the inflected forms of each dictionary word ("estoy", "estaba", "estuvo" → *estar*) and ranks the 5,000 most useful words per language. Built with a Python pipeline (**Polars**, **genanki**) and **Observable Framework** (Observable Plot for charts, DuckDB-WASM for in-browser SQL). The site is in Portuguese.
 
 Every download happens **at build time** in Framework data loaders. The browser only gets pre-built Parquet/JSON files and the `.apkg` decks.
 
@@ -22,13 +22,13 @@ Two sections, as in `forecasts-vs-reality` (`pages` groups in `observablehq.conf
 
 ## Findings (October 2026 data)
 
-- **A thousand words go a long way.** In the European languages, the 1,000 most frequent words cover 81 % (Italian) to 86 % (English) of everything said in subtitles; in Japanese 75 %, in Chinese 70 %.
-- **The last stretch is expensive.** Reaching 90 % takes 1,877 words in English, 2,047 in French, 2,599 in Spanish, 3,830 in German, 4,227 in Italian and 6,559 in Japanese; Chinese doesn't get there within 10,000 words (81 % at 5,000), since its subtitle words are segmented into many compounds. Japanese frequencies come from mixed sources (wordfreq), so its figures are less comparable.
+- **A thousand words go a long way.** In the European languages, the 1,000 most frequent words cover 81 % (Italian) to 86 % (English) of everything said in subtitles; in Japanese 75 %, in Chinese 72 %.
+- **The last stretch is expensive.** Reaching 90 % takes 1,877 words in English, 2,047 in French, 2,599 in Spanish, 3,830 in German, 4,227 in Italian and 6,559 in Japanese; Chinese doesn't get there within 10,000 words (84 % at 5,000), since its subtitle words are segmented into many compounds. Japanese frequencies come from mixed sources (wordfreq), so its figures are less comparable.
 - **The first hundred words do half the work.** They cover 58 % (Italian) to 67 % (French) of all tokens.
 - **Learning lemmas beats learning forms.** In Spanish, 577 dictionary words reach 80 % coverage; learning forms one by one would take 1,810. The gap is smallest in English (431 vs. 659), which barely inflects.
 
 - **Portuguese gives you half of Spanish.** 56 % of what is said in Spanish subtitles is words identical or similar to their Portuguese equivalent; 40 % of Italian, 32 % of French, but only 7–8 % of English and German, and almost nothing of Japanese (katakana loans such as パン, from *pão*) or Chinese.
-- **Spanish and Italian are the closest foreign pair** (47 % of Italian recognisable from Spanish, 48 % the other way); English and German help each other about 20 %. Japanese and Chinese share 399 concepts written with the same characters, but only about 3 % of tokens, because Japanese grammar is written in kana.
+- **Spanish and Italian are the closest foreign pair** (47 % of Italian recognisable from Spanish, 48 % the other way); English and German help each other about 20 %. Japanese and Chinese share 412 concepts written with the same characters, but only about 3 % of tokens, because Japanese grammar is written in kana.
 
 ## Anki decks
 
@@ -81,11 +81,11 @@ Forms are mapped to lemmas in this order (`pipeline/lexicon.py`):
 
 Example sentences (`pipeline/examples.py`) follow the *i*+1 idea: prefer a Portuguese translation, then a sentence whose rarest other word is no rarer than the word itself (or within the top 300), then a length near eight words.
 
-### Japanese and Chinese
+### Japanese and Chinese (Mandarin)
 
 - Both lists are already segmented (Chinese subtitles; wordfreq for Japanese). Tatoeba sentences are segmented by longest match against the 50,000 most frequent forms. Latin-script tokens (English lines in bilingual subtitles) are dropped from the totals.
 - Japanese verb and adjective pieces (書き, 書い from 書いた) map to their lemma through Wiktionary's conjugation tables; the reading is kana + romaji.
-- Chinese doesn't inflect, so the treebank's lemmas aren't used (it reduces 我们 to 我); traditional spellings count for the simplified word.
+- Chinese doesn't inflect, so the treebank's lemmas aren't used (it reduces 我们 to 我); traditional spellings count for the simplified word (說 counts for 说). Pages, exports and Anki decks show Chinese in simplified or traditional characters at the reader's choice: a word's traditional spelling is CC-CEDICT's for the reading shown, and sentences are converted with OpenCC. Traditional decks share their note IDs with the simplified ones, so switching keeps the review history. Wiktionary's "Chinese" merges every Sinitic language, so senses tagged Cantonese, Hokkien, Wu, Hakka and so on, or Classical Chinese, are dropped unless they also name Mandarin.
 
 ### Poliglota
 
@@ -108,6 +108,7 @@ pipeline/            Python package: one module per concern
   conceitos.py       Poliglota: concept alignment, advantage matrix, false friends
   cognates.py        similarity classes, shared origin, false-friend rules
   cedict.py          CC-CEDICT parse, pinyin tone marks, reading choice
+  escrita.py         Simplified/traditional conversion (OpenCC)
   anki.py            .apkg decks with genanki (per-language bands + the Poliglota deck)
   frames.py          frames memoised as Parquet (heavy parses keyed on their own module only)
   manifest.py        build manifest + comparison with the live site (CI job summary)

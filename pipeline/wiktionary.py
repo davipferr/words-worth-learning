@@ -41,6 +41,13 @@ MAX_GLOSAS = 6
 # {table code: our code}: tables list Mandarin as "cmn".
 TRAD_LANGS = {"es": "es", "fr": "fr", "it": "it", "de": "de", "pt": "pt", "ja": "ja", "cmn": "zh"}
 TRAD_PER_LANG = 4
+# Wiktionary's "Chinese" merges every Sinitic language, and the site teaches
+# Mandarin: senses tagged with another one (or Classical Chinese) are dropped,
+# unless the tags also name Mandarin. Regional Mandarin (Sichuanese) stays.
+NAO_MANDARIM = {
+    "Cantonese", "Taishanese", "Hokkien", "Teochew", "Hainanese", "Min", "Xiamen", "Quanzhou", "Zhangzhou",
+    "Hakka", "Wu", "Xiang", "Gan", "Jin", "Huizhou", "Pinghua", "Classical", "Classical-Chinese",
+}  # fmt: skip
 # Etymology templates that name an ancestor: inherited, derived, borrowed…
 ANCESTOR_TEMPLATES = {"inh", "inh+", "der", "der+", "bor", "bor+", "lbor", "ubor", "slbor", "obor", "uder", "cal", "lbor+"}
 # kaikki.org re-extracts the dumps every few weeks; Wiktionary's entries for
@@ -156,6 +163,12 @@ def _roman(text: str | None) -> str | None:
     return fold(text).replace(" ", "").replace("-", "") if text else None
 
 
+def is_mandarin(sense: dict) -> bool:
+    tags = sense.get("tags") or []
+    other = any(t in NAO_MANDARIM or t.endswith(("-Hokkien", "-Min")) for t in tags)
+    return not other or any("Mandarin" in t for t in tags)
+
+
 def _chinese(entry: dict) -> dict:
     """Simplified spelling and Mandarin pinyin of a Chinese entry."""
     simplified = next((f["form"] for f in entry.get("forms") or [] if "Simplified-Chinese" in (f.get("tags") or [])), None)
@@ -241,8 +254,12 @@ def parse_en(lines: Iterable[bytes], keep: set[str] | None = None, lang: str | N
         word = entry.get("word")
         if not word or (keep is not None and not late and word.lower() not in keep):
             continue
+        if lang == "zh":
+            entry["senses"] = [s for s in entry.get("senses") or [] if is_mandarin(s)]
+            if not entry["senses"]:
+                continue
         row = compact(entry, lang)
-        if keep is not None and late and row["palavra"].lower() not in keep and not any(f in keep for f in row["flexoes"]):
+        if keep is not None and late and row["palavra"].lower() not in keep and word.lower() not in keep and not any(f in keep for f in row["flexoes"]):
             continue
         rows.append(row)
     return pl.DataFrame(rows, schema=SCHEMA)

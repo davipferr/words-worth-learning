@@ -55,6 +55,30 @@ def _syllable(s: str) -> str:
     return base[:i] + (mark.upper() if base[i].isupper() else mark) + base[i + 1 :]
 
 
+# Spellings that are also words or simplified forms in their own right, which
+# ``simplificacoes`` leaves alone, but that subtitles use as traditional ones.
+TRADICIONAIS_AMBIGUAS = {"著": "着", "於": "于", "麽": "么"}
+
+
+def simplificacoes(tabela: pl.DataFrame, contagem: dict[str, int]) -> dict[str, str]:
+    """Traditional spelling -> simplified word, for the spellings that are only
+    that. 嘅 and 乾 are words of their own (CC-CEDICT lists them unchanged) and 么
+    is the simplified 麼, so none of them is folded into anything. Surnames don't
+    count, and a spelling with two simplified forms goes to the commoner one."""
+    pares: dict[str, set[str]] = {}
+    proprias: set[str] = set()
+    for trad, simp, reading in tabela.select("tradicional", "palavra", "pinyin").iter_rows():
+        if reading[:1].isupper():
+            continue
+        if trad == simp:
+            proprias.add(trad)
+        else:
+            pares.setdefault(trad, set()).add(simp)
+    simplificadas = {s for formas in pares.values() for s in formas}
+    unicas = {t: max(sorted(f), key=lambda s: contagem.get(s, 0)) for t, f in pares.items() if t not in proprias and t not in simplificadas}
+    return unicas | TRADICIONAIS_AMBIGUAS
+
+
 def pinyin(numbered: str) -> str:
     """"dian4 hua4" -> "diànhuà" (the spacing CEDICT uses between syllables is dropped)."""
     return unicodedata.normalize("NFC", "".join(_syllable(s) for s in numbered.split()))

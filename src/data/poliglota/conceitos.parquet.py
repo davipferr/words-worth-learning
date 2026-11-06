@@ -8,4 +8,4 @@ from pipeline import frames
 from pipeline.io import emit_parquet
 from pipeline.langs import classe
 
-emit_parquet(frames.conceitos_lado_a_lado().with_columns(pl.col("classe").map_elements(classe, return_dtype=pl.String).alias("classe_pt")))
+emit_parquet(frames.com_tradicional(frames.conceitos_lado_a_lado(), "palavra_zh").with_columns(pl.col("classe").map_elements(classe, return_dtype=pl.String).alias("classe_pt")))

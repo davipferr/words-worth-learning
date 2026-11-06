@@ -18,7 +18,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import cedict, cognates, conceitos, examples, freq, lexicon, tatoeba, ud, wiktionary
+from . import cedict, cognates, conceitos, escrita, examples, freq, lexicon, tatoeba, ud, wiktionary
 from .text import fold, is_cjk
 from .http import CACHE_DIR, log
 from .langs import LANGS, PT, Lang
@@ -83,9 +83,19 @@ def dicionario(lang: Lang) -> pl.DataFrame:
         log(f"parsing Wiktionary ({lang.kaikki}) for {len(keep):,} subtitle forms")
         dic = require_columns(wiktionary.entries_en(lang.kaikki, keep, lang.code), ["palavra", "pos", "glosas", "forma_de"], f"kaikki {lang.kaikki}", min_rows=5_000)
         if lang.code == "zh":
-            # Words CC-CEDICT has and Wiktionary doesn't (common compounds,
-            # colloquialisms) become lemmas too; part of speech "cedict".
-            cd = cedict_tabela().filter(pl.col("palavra").is_in(list(keep)), ~pl.col("palavra").is_in(dic["palavra"].implode()))
+            # Wiktionary's character entries are keyed by the traditional
+            # spelling: move them to the simplified word, so 說 counts for 说.
+            mapa = simplificacoes(lang)
+            dic = dic.with_columns(
+                pl.when(pl.col("palavra").is_in(list(mapa))).then(pl.col("palavra")).otherwise(pl.col("tradicional")).alias("tradicional"),
+                pl.col("palavra").replace(mapa),
+            )
+            # Words CC-CEDICT defines and Wiktionary doesn't (common compounds,
+            # colloquialisms, simplified characters whose page only redirects:
+            # 来 -> 來) become lemmas too; part of speech "cedict".
+            definidas = set(dic.filter(pl.col("glosas").list.len() > 0)["palavra"])
+            definidas |= {w for w, alvos in dic.select("palavra", "forma_de").iter_rows() if definidas.intersection(alvos)}
+            cd = cedict_tabela().filter(pl.col("palavra").is_in(list(keep)), ~pl.col("palavra").is_in(list(definidas | set(mapa))))
             extra = cd.group_by("palavra", maintain_order=True).agg(pl.col("glosas").first(), pl.col("pinyin").first(), pl.col("tradicional").first())
             dic = pl.concat([dic, extra.select(
                 "palavra", pl.lit("cedict").alias("pos"), "glosas", pl.lit([], pl.List(pl.String)).alias("forma_de"),
@@ -94,6 +104,14 @@ def dicionario(lang: Lang) -> pl.DataFrame:
                 pl.col("pinyin").map_elements(lambda p: fold(p).replace(" ", ""), return_dtype=pl.String).alias("roman"),
                 "tradicional", pl.lit([], pl.List(pl.String)).alias("flexoes"),
             )])  # fmt: skip
+            # Every traditional spelling heard needs a row, or it stays unknown.
+            ligadas = set(dic["tradicional"].drop_nulls())
+            palavras_dic = set(dic["palavra"])
+            faltam = [(s, t) for t, s in mapa.items() if t in keep and t not in ligadas and s in palavras_dic]
+            ponteiros = pl.DataFrame({"palavra": [s for s, _ in faltam], "tradicional": [t for _, t in faltam]}, schema={"palavra": pl.String, "tradicional": pl.String})
+            listas = [c for c, tipo in dic.schema.items() if isinstance(tipo, pl.List)]
+            ponteiros = ponteiros.with_columns(pl.lit("soft-redirect").alias("pos"), *[pl.lit([], dic.schema[c]).alias(c) for c in listas])
+            dic = pl.concat([dic, ponteiros], how="diagonal_relaxed")
         return dic
 
     return memo(f"dic-{lang.code}", build, deps=("wiktionary", "freq", "text", "langs", "cedict"), max_age=RAW_AGE)
@@ -104,12 +122,20 @@ def cedict_tabela() -> pl.DataFrame:
     return memo("cedict", cedict.entries, deps=("cedict",), max_age=RAW_AGE)
 
 
+def simplificacoes(lang: Lang) -> dict[str, str]:
+    return cedict.simplificacoes(cedict_tabela(), dict(formas(lang.freq_code).select("forma", "contagem").iter_rows()))
+
+
 # Treebank part of speech -> the class shown for Chinese words, whose
 # Wiktionary entries are per character ("character") or absent ("cedict").
 UPOS_CLASSE = {
     "NOUN": "noun", "VERB": "verb", "AUX": "verb", "ADJ": "adj", "ADV": "adv", "PRON": "pron", "DET": "det",
     "ADP": "prep", "CCONJ": "conj", "SCONJ": "conj", "NUM": "num", "PART": "particle", "INTJ": "intj",
 }  # fmt: skip
+
+
+# Readings the treebank doesn't give: 么 only occurs inside words there (什么).
+LEITURAS = {"么": "me"}
 
 
 def frases_tatoeba(lang: Lang) -> pl.DataFrame:
@@ -199,6 +225,12 @@ def lemas(lang: Lang) -> pl.DataFrame:
             for r in cedict_tabela().iter_rows(named=True):
                 readings.setdefault(r["palavra"], []).append(r)
             translit = ud.lemma_translit(lang.ud)
+            # Traditional spellings heard for each word, commonest first.
+            mapa = simplificacoes(lang)
+            tradicionais: dict[str, list[str]] = {}
+            for forma, lema in formas_lemas(lang).filter(pl.col("forma").is_in(list(mapa))).sort("contagem", descending=True).select("forma", "lema").iter_rows():
+                if mapa[forma] == lema:
+                    tradicionais.setdefault(lema, []).append(forma)
         info = []
         for lema, rank in words.select("lema", "rank").iter_rows():
             if rank > TOP_LEMMAS:
@@ -220,19 +252,22 @@ def lemas(lang: Lang) -> pl.DataFrame:
                 "ipa": next((e.ipa for e in main if e.ipa), None) or next((e.ipa for e in every if e.ipa), None),
                 "etimo": next((e.etimo for e in main if e.etimo), None),
                 "glosas": glosas,
+                "lema_trad": None,
             }
             if lang.code == "zh":
                 # Definitions and pinyin from CC-CEDICT, for the reading the
                 # treebank uses; the class from the treebank when Wiktionary
                 # only has a per-character entry.
-                pick = cedict.choose(readings.get(lema, []), translit.get(lema))
+                pick = cedict.choose(readings.get(lema, []), translit.get(lema) or LEITURAS.get(lema))
                 if pick:
                     row["glosas"] = (cedict.real_glosses(pick["glosas"]) or pick["glosas"])[:4]
                     row["ipa"] = pick["pinyin"]
+                # The traditional spelling of the reading shown: 发 (fā) is 發, not 髮.
+                row["lema_trad"] = (pick or {}).get("tradicional") or next(iter(tradicionais.get(lema, [])), None) or escrita.tradicional(lema)
                 if row["classe"] in ("character", "cedict") and upos.get(lema.lower()) in UPOS_CLASSE:
                     row["classe"] = UPOS_CLASSE[upos[lema.lower()]]
             info.append(row)
-        schema = {"lema": pl.String, "classe": pl.String, "classes": pl.List(pl.String), "genero": pl.String, "ipa": pl.String, "etimo": pl.String, "glosas": pl.List(pl.String)}
+        schema = {"lema": pl.String, "classe": pl.String, "classes": pl.List(pl.String), "genero": pl.String, "ipa": pl.String, "etimo": pl.String, "glosas": pl.List(pl.String), "lema_trad": pl.String}
         words = words.join(pl.DataFrame(info, schema=schema), on="lema", how="left")
         others = agg.filter(~pl.col("aprendivel"))
         return (
@@ -249,9 +284,47 @@ def palavras(lang: Lang) -> pl.DataFrame:
     return lemas(lang).filter(pl.col("rank") <= TOP_WORDS)
 
 
+def _tradicional_de() -> Callable[[str | None], str | None]:
+    """Chinese word -> its traditional spelling. ``lema`` stays the simplified
+    key everywhere, so Anki note IDs and sentence links don't depend on the script."""
+    mapa = dict(lemas(LANGS["zh"]).filter(pl.col("lema_trad").is_not_null()).select("lema", "lema_trad").iter_rows())
+    return lambda w: None if w is None else mapa.get(w) or escrita.tradicional(w)
+
+
+def com_tradicional(df: pl.DataFrame, coluna: str) -> pl.DataFrame:
+    """Adds ``<coluna>_trad``: a column of Chinese words, in traditional spelling."""
+    return df.with_columns(pl.col(coluna).map_elements(_tradicional_de(), return_dtype=pl.String, skip_nulls=False).alias(f"{coluna}_trad"))
+
+
+def pares_com_tradicional(df: pl.DataFrame) -> pl.DataFrame:
+    """Same for tables of two languages: ``palavra_a_trad`` only where ``lingua_a`` is Chinese."""
+    trad = _tradicional_de()
+    return df.with_columns(
+        pl.struct(f"lingua_{x}", f"palavra_{x}").map_elements(lambda r, x=x: trad(r[f"palavra_{x}"]) if r[f"lingua_{x}"] == "zh" else None, return_dtype=pl.String).alias(f"palavra_{x}_trad")
+        for x in "ab"
+    )
+
+
+def _nas_duas_escritas(f: pl.DataFrame, lang: Lang) -> pl.DataFrame:
+    """Chinese sentences in both scripts: ``texto``, ``forma`` and ``trad_zh``
+    simplified (Tatoeba mixes them), each with a ``_trad`` twin."""
+    mapa = {t: escrita.simplificado(t) for t in f["trad_zh"].drop_nulls().unique()}
+    mapa_trad = {t: escrita.tradicional(s) for t, s in mapa.items()}
+    f = f.with_columns(pl.col("trad_zh").replace_strict(mapa_trad, default=None, return_dtype=pl.String).alias("trad_zh_trad"), pl.col("trad_zh").replace(mapa))
+    if lang.code != "zh":
+        return f.with_columns(pl.lit(None, pl.String).alias("texto_trad"), pl.lit(None, pl.String).alias("forma_trad"))
+    linhas = []
+    for texto, forma in f.select("texto", "forma").iter_rows():
+        simp = escrita.simplificado(texto)
+        trad = escrita.tradicional(simp)
+        linhas.append((simp, escrita.forma_em(texto, forma, simp, escrita.simplificado), trad, escrita.forma_em(texto, forma, trad, escrita.tradicional)))
+    novas = pl.DataFrame(linhas, schema={"texto": pl.String, "forma": pl.String, "texto_trad": pl.String, "forma_trad": pl.String}, orient="row")
+    return f.with_columns(novas.get_columns())
+
+
 def frases(lang: Lang) -> pl.DataFrame:
     """Up to three example sentences per listed word."""
-    return memo(f"frases-{lang.code}", lambda: examples.choose(frases_traduzidas(lang), formas_lemas(lang), lemas(lang), lang, top=TOP_WORDS))
+    return memo(f"frases-{lang.code}", lambda: _nas_duas_escritas(examples.choose(frases_traduzidas(lang), formas_lemas(lang), lemas(lang), lang, top=TOP_WORDS), lang))
 
 
 def cobertura(lang: Lang) -> pl.DataFrame:

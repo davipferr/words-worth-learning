@@ -5,7 +5,7 @@ toc: false
 
 # Vocabulário: as palavras que valem a pena
 
-<p class="lede">Quais palavras aprender primeiro em inglês, espanhol, francês, italiano, alemão, japonês e chinês? Contamos as palavras de centenas de milhões de falas de filmes e séries (OpenSubtitles), juntamos as formas de cada palavra ("estoy", "estaba", "estuvo" → <em>estar</em>) e ordenamos da mais útil para a menos útil. Cada lista vira um baralho do Anki.</p>
+<p class="lede">Quais palavras aprender primeiro em inglês, espanhol, francês, italiano, alemão, japonês e chinês (mandarim)? Contamos as palavras de centenas de milhões de falas de filmes e séries (OpenSubtitles), juntamos as formas de cada palavra ("estoy", "estaba", "estuvo" → <em>estar</em>) e ordenamos da mais útil para a menos útil. Cada lista vira um baralho do Anki.</p>
 
 ```js
 import {parquet} from "../components/parquet.js";

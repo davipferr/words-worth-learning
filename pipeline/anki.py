@@ -65,6 +65,9 @@ CSS = """.card { font-family: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto
 .posicao a { color: inherit; }"""
 
 
+DECK_ID_NOMES = {"zh": "Chinês"}
+
+
 def model(lang: Lang) -> genanki.Model:
     """One note type per language, so ``{{tts}}`` uses that language's voice."""
     return genanki.Model(
@@ -90,8 +93,15 @@ def deck_name(lang: Lang, band: tuple[int, int]) -> str:
     return f"{ROOT_DECK}::{lang.nome}::{band[0]:04d}–{band[1]:04d}"
 
 
-def file_name(lang: Lang, band: tuple[int, int]) -> str:
-    return f"{lang.code}-{band[0]:04d}-{band[1]:04d}.apkg"
+def deck_id(lang: Lang, band: tuple[int, int]) -> int:
+    """Hashes the name a deck was first published under: renaming a language
+    must not turn its decks into new ones."""
+    nome = DECK_ID_NOMES.get(lang.code, lang.nome)
+    return _int(f"{ROOT_DECK}::{nome}::{band[0]:04d}–{band[1]:04d}") % (1 << 31)
+
+
+def file_name(lang: Lang, band: tuple[int, int], tradicional: bool = False) -> str:
+    return f"{lang.code}{'-tradicional' if tradicional else ''}-{band[0]:04d}-{band[1]:04d}.apkg"
 
 
 def highlight(sentence: str, form: str | None) -> str:
@@ -119,7 +129,7 @@ def fields(r: dict, lang: Lang) -> list[str]:
         cls += f", {GENEROS.get(r['genero'], r['genero'])}"
     frase_id = r.get("frase_id")
     return [
-        html.escape(r["lema"]),
+        html.escape(r.get("palavra") or r["lema"]),
         cls,
         html.escape(r["ipa"] or ""),
         definition(r["glosas"]),
@@ -139,12 +149,21 @@ def note(r: dict, lang: Lang, mdl: genanki.Model) -> genanki.Note:
     return genanki.Note(model=mdl, fields=f, guid=guid(lang, r["lema"]), tags=tags, sort_field=f"{r['rank']:05d}", due=r["rank"])
 
 
-def deck_bytes(rows: list[dict], lang: Lang, band: tuple[int, int]) -> bytes:
+def em_tradicional(r: dict) -> dict:
+    """A word's row with its Chinese in traditional characters. The note keeps
+    its ID (from ``lema``): importing this deck rewrites the cards, it doesn't
+    add new ones, so switching scripts keeps the review history."""
+    return r | {"palavra": r["lema_trad"] or r["lema"], "frase": r["frase_trad"] or r["frase"], "forma": r["forma_trad"] or r["forma"]}
+
+
+def deck_bytes(rows: list[dict], lang: Lang, band: tuple[int, int], tradicional: bool = False) -> bytes:
     """One .apkg with the words of ``band``, in frequency order (Anki shows
     new cards in the order they were added)."""
     mdl = model(lang)
+    if tradicional:
+        rows = [em_tradicional(r) for r in rows]
     name = deck_name(lang, band)
-    deck = genanki.Deck(_int(name) % (1 << 31), name, description=f"As palavras {band[0]} a {band[1]} mais frequentes do {lang.nome.lower()} em legendas de filmes e séries.")
+    deck = genanki.Deck(deck_id(lang, band), name, description=f"As palavras {band[0]} a {band[1]} mais frequentes do {lang.nome.lower()} em legendas de filmes e séries.")
     for r in sorted(rows, key=lambda r: r["rank"]):
         if band[0] <= r["rank"] <= band[1]:
             deck.add_note(note(r, lang, mdl))
@@ -161,7 +180,7 @@ def package(deck: genanki.Deck) -> bytes:
 
 def cards(palavras: pl.DataFrame, frases: pl.DataFrame) -> pl.DataFrame:
     """Words joined with their first example sentence: one row per future note."""
-    first = frases.filter(pl.col("ordem") == 1).select("lema", "frase_id", pl.col("texto").alias("frase"), "forma", "traducao")
+    first = frases.filter(pl.col("ordem") == 1).select("lema", "frase_id", pl.col("texto").alias("frase"), "forma", "traducao", pl.col("texto_trad").alias("frase_trad"), "forma_trad")
     return palavras.join(first, on="lema", how="left").sort("rank")
 
 
@@ -184,15 +203,17 @@ def archive(decks: dict[str, bytes]) -> bytes:
 POLIGLOTA_MODEL_ID = 1726448999
 POLIGLOTA_DECK = f"{ROOT_DECK}::Poliglota"
 POLIGLOTA_FILE = "poliglota.apkg"
+POLIGLOTA_FILE_TRADICIONAL = "poliglota-tradicional.apkg"
 LINGUAS_DECK = [
     ("en", "Inglês", "en_US"), ("es", "Espanhol", "es_ES"), ("fr", "Francês", "fr_FR"), ("it", "Italiano", "it_IT"),
-    ("de", "Alemão", "de_DE"), ("ja", "Japonês", "ja_JP"), ("zh", "Chinês", "zh_CN"),
+    ("de", "Alemão", "de_DE"), ("ja", "Japonês", "ja_JP"), ("zh", "Chinês (Mandarim)", "zh_CN"),
 ]  # fmt: skip
 MARCAS = {"igual": "igual ao português", "parecida": "parecida", "mesma origem": "mesma origem", "diferente": ""}
 
 def _campo(lang_nome: str) -> str:
-    """Anki field name for a language: ASCII, "Francês" -> "Frances"."""
-    return lang_nome.replace("ê", "e").replace("ã", "a")
+    """Anki field name for a language: ASCII, "Francês" -> "Frances". Without
+    the qualifier in parentheses: renaming a field breaks imported notes."""
+    return lang_nome.split(" (")[0].replace("ê", "e").replace("ã", "a")
 
 
 POLIGLOTA_FRONT = """<div class="palavra">{{Portugues}}</div>
@@ -262,13 +283,15 @@ def poliglota_guid(conceito: str, classe_: str) -> str:
     return genanki.guid_for("wwl-poliglota", conceito, classe_)
 
 
-def poliglota_deck_bytes(rows: list[dict]) -> bytes:
+def poliglota_deck_bytes(rows: list[dict], tradicional: bool = False) -> bytes:
     """Concepts that have a Portuguese word, in English frequency order."""
     mdl = poliglota_model()
+    if tradicional:
+        rows = [r | {"palavra_zh": r["palavra_zh_trad"]} for r in rows]
     deck = genanki.Deck(
         _int(POLIGLOTA_DECK) % (1 << 31),
         POLIGLOTA_DECK,
-        description="O mesmo conceito em inglês, espanhol, francês, italiano, alemão, japonês e chinês, a partir do português.",
+        description="O mesmo conceito em inglês, espanhol, francês, italiano, alemão, japonês e chinês (mandarim), a partir do português.",
     )
     for due, r in enumerate(sorted((r for r in rows if r.get("palavra_pt")), key=lambda r: r["rank_en"]), 1):
         deck.add_note(

@@ -29,7 +29,7 @@ export const LINGUAS = [
   {codigo: "it", nome: "Italiano"},
   {codigo: "de", nome: "Alemão"},
   {codigo: "ja", nome: "Japonês"},
-  {codigo: "zh", nome: "Chinês"}
+  {codigo: "zh", nome: "Chinês (Mandarim)"}
 ];
 export const nomeLingua = Object.fromEntries(LINGUAS.map((l) => [l.codigo, l.nome]));
 

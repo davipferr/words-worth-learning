@@ -1,7 +1,9 @@
 import * as Plot from "npm:@observablehq/plot";
 import {pct} from "./format.js";
 
-export const NOMES = {pt: "Português", en: "Inglês", es: "Espanhol", fr: "Francês", it: "Italiano", de: "Alemão", ja: "Japonês", zh: "Chinês"};
+export const NOMES = {pt: "Português", en: "Inglês", es: "Espanhol", fr: "Francês", it: "Italiano", de: "Alemão", ja: "Japonês", zh: "Chinês (Mandarim)"};
+/** Name for a chart axis: the qualifier on a second line, so ticks stay narrow. */
+const rotulo = (d) => NOMES[d].replace(" (", "\n(");
 export const ORIGENS = ["pt", "en", "es", "fr", "it", "de", "ja", "zh"];
 export const ALVOS = ["en", "es", "fr", "it", "de", "ja", "zh"];
 export const CLASSES = ["igual", "parecida", "mesma origem", "diferente"];
@@ -35,15 +37,15 @@ export function marca(classe, pal) {
 export function matriz(vantagem, {width, pal, y = "reconhecivel", destaque}) {
   // Phones: language codes instead of names, so five columns fit in ~340 px.
   const narrow = width < 480;
-  const nome = (d) => (narrow ? d.toUpperCase() : NOMES[d]);
+  const nome = (d) => (narrow ? d.toUpperCase() : rotulo(d));
   const left = narrow ? 52 : 100;
   const cell = Math.min(96, Math.max(narrow ? 40 : 54, (width - left - 10) / ALVOS.length));
   const max = Math.max(...vantagem.map((d) => d[y]));
   return Plot.plot({
     width: Math.min(width, left + 10 + cell * ALVOS.length),
-    height: 40 + cell * 0.62 * ORIGENS.length,
+    height: (narrow ? 40 : 54) + cell * 0.62 * ORIGENS.length,
     marginLeft: left,
-    marginTop: 34,
+    marginTop: narrow ? 34 : 48,
     padding: 0.06,
     style: {fontSize: narrow ? "11px" : "12px"},
     x: {domain: ALVOS, tickFormat: nome, axis: "top", label: narrow ? "Quero aprender (%) →" : "Quero aprender →", tickSize: 0},
@@ -91,7 +93,7 @@ export function barrasOrigem(vantagem, origem, {width, pal}) {
     height: ordem.length * 34 + 40,
     marginLeft: 80,
     x: {tickFormat: pct, label: "Parcela do que se fala na língua →", grid: true, domain: [0, 0.8]},
-    y: {domain: ordem, tickFormat: (d) => NOMES[d], label: null, tickSize: 0},
+    y: {domain: ordem, tickFormat: rotulo, label: null, tickSize: 0},
     color: {domain: ["igual", "parecida", "mesma origem"], range: [cor.igual, cor.parecida, cor["mesma origem"]], legend: true},
     marks: [Plot.barX(rows, {x: "v", y: "alvo", fill: "classe", order: ["igual", "parecida", "mesma origem"], tip: {format: {x: pct}}}), Plot.ruleX([0])]
   });

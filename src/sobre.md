@@ -78,12 +78,12 @@ Inputs.table(
 )
 ```
 
-## Japonês e chinês
+## Japonês e chinês (mandarim)
 
 Escritos sem espaços. As listas de frequência já vêm segmentadas; as frases do Tatoeba são segmentadas pela correspondência mais longa com as 50.000 formas mais frequentes da língua. Tokens em alfabeto latino nessas listas (linhas em inglês de legendas bilíngues) ficam fora do total.
 
 - **Japonês.** Os verbos e adjetivos aparecem nas listas como pedaços (書き, 書い de 書いた); as tabelas de conjugação do Wiktionary levam cada pedaço ao verbo (書く). A pronúncia é a leitura em kana e o romaji. Partículas e auxiliares (の, は, た, ます) são palavras da lista.
-- **Chinês.** Sem flexão: cada palavra é ela mesma (o corpus anotado reduz 我们 a 我, então o pipeline não usa os seus lemas). Grafias tradicionais nas legendas (我們) contam para a simplificada (我们). Definições e pinyin vêm do CC-CEDICT, na leitura que o corpus anotado usa (的 é *de*, a partícula, não *dì*, "alvo").
+- **Chinês (mandarim).** Sem flexão: cada palavra é ela mesma (o corpus anotado reduz 我们 a 我, então o pipeline não usa os seus lemas). Grafias tradicionais nas legendas contam para a palavra simplificada (說 conta para 说). O site mostra o chinês em caracteres simplificados ou tradicionais, à sua escolha: a grafia tradicional de cada palavra é a do CC-CEDICT para a leitura mostrada (发, *fā*, é 發, não 髮), e as frases são convertidas com o [OpenCC](https://github.com/BYVoid/OpenCC). A contagem é a mesma nas duas escritas e vem de legendas simplificadas. Definições e pinyin vêm do CC-CEDICT, na leitura que o corpus anotado usa (的 é *de*, a partícula, não *dì*, "alvo"). O Wiktionary reúne todas as línguas chinesas num verbete só, então os sentidos marcados como cantonês, hokkien, wu, hakka ou chinês clássico ficam de fora.
 
 ## Poliglota
 

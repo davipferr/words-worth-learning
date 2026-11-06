@@ -9,9 +9,10 @@ toc: false
 import {parquet} from "../components/parquet.js";
 import {destaque, GENEROS, LINGUAS, num, num1, pct, pctd, resultados, rows} from "../components/format.js";
 import {tsvAnki, baixar, frasesDosCartoes, traducao} from "../components/exportar.js";
+import {naEscrita, seletorEscrita, TRADICIONAL} from "../components/escrita.js";
 
 const palavras = rows(await parquet(FileAttachment("../data/palavras.parquet")));
-const frases = rows(await parquet(FileAttachment("../data/frases.parquet")));
+const frasesBrutas = rows(await parquet(FileAttachment("../data/frases.parquet")));
 const resumo = await FileAttachment("../data/resumo.json").json();
 ```
 
@@ -37,6 +38,20 @@ try {
 const traducaoEm = view(
   Inputs.select(LINGUAS_TRADUCAO, {label: "Tradução das frases", format: (l) => l.nome, value: LINGUAS_TRADUCAO.find((l) => l.codigo === lembradaTraducao) ?? LINGUAS_TRADUCAO[0]})
 );
+```
+
+```js
+const seletor = seletorEscrita();
+const escrita = Generators.input(seletor);
+```
+
+```js
+// Only when there is Chinese to show: the list itself, or sentences translated into it.
+lingua.codigo === "zh" || traducaoEm.codigo === "zh" ? seletor : html`<span></span>`
+```
+
+```js
+const frases = naEscrita(frasesBrutas, escrita, "texto", "forma", "trad_zh");
 ```
 
 ```js
@@ -78,16 +93,21 @@ const filtros = view(
 const filtradas = daLingua.filter(
   (d) => d.rank >= filtros.faixa[0] && d.rank <= filtros.faixa[1] && (!filtros.classe || d.classe_pt === filtros.classe) && (!filtros.frase || d.frase)
 );
-const busca = view(Inputs.search(filtradas, {placeholder: "Buscar palavra ou definição…", columns: ["lema", "formas", "definicao"], format: resultados, width: 340}));
+const busca = view(Inputs.search(filtradas, {placeholder: "Buscar palavra ou definição…", columns: ["lema", "palavra_trad", "formas", "definicao"], format: resultados, width: 340}));
+```
+
+```js
+// After the search, so changing the script keeps what was typed there.
+const vistas = naEscrita(busca, escrita, "palavra", "frase", "forma");
 ```
 
 ```js
 const escolhida = view(
-  Inputs.table(busca, {
-    columns: ["rank", "lema", "classe_pt", "ipa", "definicao", "por_milhao", "cobertura"],
-    header: {rank: "Nº", lema: "Palavra", classe_pt: "Classe", ipa: "Pronúncia", definicao: "Definição (Wiktionary)", por_milhao: "Por milhão", cobertura: "Cobertura até aqui"},
+  Inputs.table(vistas, {
+    columns: ["rank", "palavra", "classe_pt", "ipa", "definicao", "por_milhao", "cobertura"],
+    header: {rank: "Nº", palavra: "Palavra", classe_pt: "Classe", ipa: "Pronúncia", definicao: "Definição (Wiktionary)", por_milhao: "Por milhão", cobertura: "Cobertura até aqui"},
     format: {rank: num, por_milhao: num1, cobertura: pctd, definicao: (d) => (d && d.length > 90 ? d.slice(0, 89) + "…" : d)},
-    width: {rank: 56, lema: 130, classe_pt: 110, ipa: 120, por_milhao: 90, cobertura: 90},
+    width: {rank: 56, palavra: 130, classe_pt: 110, ipa: 120, por_milhao: 90, cobertura: 90},
     sort: "rank",
     rows: 16,
     multiple: false,
@@ -100,7 +120,7 @@ const escolhida = view(
 <p class="muted small">Clique numa linha para ver a palavra. "Por milhão": quantas vezes a palavra (com todas as formas) aparece a cada milhão de palavras das legendas. "Cobertura até aqui": parcela do que se fala coberta por esta palavra e todas as mais frequentes que ela.</p>
 
 ```js
-const p = escolhida ?? busca[0];
+const p = escolhida ?? vistas[0];
 const exemplos = p ? frases.filter((f) => f.lingua === p.lingua && f.lema === p.lema) : [];
 ```
 
@@ -108,7 +128,7 @@ const exemplos = p ? frases.filter((f) => f.lingua === p.lingua && f.lema === p.
 p
   ? html`<div class="card palavra">
       <div class="cabeca">
-        <h2>${p.lema}</h2>
+        <h2>${p.palavra}</h2>
         <span class="muted">${p.classe_pt}${p.genero ? `, ${GENEROS[p.genero] ?? p.genero}` : ""}${p.ipa ? html` · <span class="ipa">${p.ipa}</span>` : ""}</span>
         <span class="muted small">nº ${num(p.rank)} em frequência · ${num1(p.por_milhao)} por milhão</span>
       </div>
@@ -148,7 +168,7 @@ aviso()
 ```
 
 ```js
-const exportar = view(Inputs.button(`Baixar ${num(busca.length)} palavras (.txt para o Anki)`, {value: null, reduce: () => baixar(`palavras-${lingua.codigo}-${traducaoEm.codigo}.txt`, tsvAnki(busca, frases, lingua, traducaoEm.codigo))}));
+const exportar = view(Inputs.button(`Baixar ${num(busca.length)} palavras (.txt para o Anki)`, {value: null, reduce: () => baixar(`palavras-${lingua.codigo}-${traducaoEm.codigo}${lingua.codigo === "zh" && escrita === TRADICIONAL ? "-tradicional" : ""}.txt`, tsvAnki(vistas, frases, lingua, traducaoEm.codigo))}));
 ```
 
 <p class="muted small">O arquivo usa os cabeçalhos de importação do Anki (2.1.55 ou mais novo, ou AnkiDroid 2.17+): campos em HTML, separados por tabulação, e um identificador fixo por palavra. Importar de novo uma lista que já foi importada atualiza os cartões existentes em vez de duplicá-los.</p>

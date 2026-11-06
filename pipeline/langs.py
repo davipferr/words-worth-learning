@@ -76,7 +76,7 @@ LANGS: dict[str, Lang] = {
     ),  # fmt: skip
     "de": Lang("de", "Alemão", "German", "deu", "de_DE", ud="UD_German-GSD/de_gsd"),
     "ja": Lang("ja", "Japonês", "Japanese", "jpn", "ja_JP", ud="UD_Japanese-GSD/ja_gsd", freq_fonte="wordfreq", cjk=True),
-    "zh": Lang("zh", "Chinês", "Chinese", "cmn", "zh_CN", ud="UD_Chinese-GSDSimp/zh_gsdsimp", freq="zh_cn", cjk=True, trad_code="cmn", ud_lemas=False),
+    "zh": Lang("zh", "Chinês (Mandarim)", "Chinese", "cmn", "zh_CN", ud="UD_Chinese-GSDSimp/zh_gsdsimp", freq="zh_cn", cjk=True, trad_code="cmn", ud_lemas=False),
 }
 
 # Wiktionary's part-of-speech codes, in Portuguese.

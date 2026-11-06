@@ -101,4 +101,6 @@ const esquema = await Promise.all(
 Inputs.table(esquema, {format: {linhas: (n) => n.toLocaleString("pt-BR")}, width: {tabela: 110, linhas: 80}, layout: "auto"})
 ```
 
+<div class="tip">No chinês, <code>lema</code> e <code>palavra</code> estão em caracteres simplificados; a grafia tradicional fica nas colunas terminadas em <code>_trad</code> (<code>palavra_trad</code>, <code>texto_trad</code>).</div>
+
 <div class="tip"><code>lingua</code> é o código de duas letras (<code>en</code>, <code>es</code>, <code>fr</code>, <code>it</code>, <code>de</code>). <code>classe</code> usa os códigos do Wiktionary (<code>noun</code>, <code>verb</code>, <code>adj</code>…); <code>classe_pt</code> é o nome em português. Em <code>frases</code>, <code>ordem = 1</code> é a frase que vai para o cartão do Anki e <code>dificuldade</code> é a posição da palavra mais rara da frase (fora a própria palavra).</div>

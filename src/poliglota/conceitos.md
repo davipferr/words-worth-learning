@@ -13,15 +13,20 @@ import {num, resultados, rows} from "../components/format.js";
 import {palette} from "../components/palette.js";
 import {ALVOS, CLASSES, corClasse, NOMES} from "../components/poliglota.js";
 import {baixar, tsvPoliglota} from "../components/exportar.js";
+import {naEscrita, seletorEscrita, TRADICIONAL} from "../components/escrita.js";
 
 const conceitos = rows(await parquet(FileAttachment("../data/poliglota/conceitos.parquet")));
-const baralho = FileAttachment("../data/poliglota/poliglota.apkg");
+const baralhos = {simplificado: FileAttachment("../data/poliglota/poliglota.apkg"), tradicional: FileAttachment("../data/poliglota/poliglota-tradicional.apkg")};
 const pal = palette(dark);
 const cor = corClasse(pal);
 ```
 
 ```js
 html`<div class="legend-row">${CLASSES.map((c) => html`<span><i style=${{background: cor[c]}}></i>${c === "diferente" ? "diferente do português" : c}</span>`)}</div>`
+```
+
+```js
+const escrita = view(seletorEscrita());
 ```
 
 ```js
@@ -44,7 +49,13 @@ const filtrados = conceitos.filter(
     (!filtros.classes || d.classe === filtros.classes) &&
     (!filtros.lingua || ["igual", "parecida"].includes(d[`vs_pt_${filtros.lingua}`]))
 );
-const busca = view(Inputs.search(filtrados, {placeholder: "Buscar em qualquer língua…", columns: ["conceito", "palavra_pt", "palavra_es", "palavra_fr", "palavra_it", "palavra_de", "palavra_ja", "palavra_zh"], format: resultados, width: 320}));
+const busca = view(Inputs.search(filtrados, {placeholder: "Buscar em qualquer língua…", columns: ["conceito", "palavra_pt", "palavra_es", "palavra_fr", "palavra_it", "palavra_de", "palavra_ja", "palavra_zh", "palavra_zh_trad"], format: resultados, width: 320}));
+```
+
+```js
+// After the search, so changing the script keeps what was typed there.
+const vistos = naEscrita(busca, escrita, "palavra_zh");
+const baralho = escrita === TRADICIONAL ? baralhos.tradicional : baralhos.simplificado;
 ```
 
 ```js
@@ -65,9 +76,9 @@ function celula(code) {
 ```
 
 ```js
-Inputs.table(busca, {
+Inputs.table(vistos, {
   columns: ["rank_en", "palavra_pt", "palavra_en", "palavra_es", "palavra_fr", "palavra_it", "palavra_de", "palavra_ja", "palavra_zh", "classe_pt"],
-  header: {rank_en: "Nº", palavra_pt: "Português", palavra_en: "Inglês", palavra_es: "Espanhol", palavra_fr: "Francês", palavra_it: "Italiano", palavra_de: "Alemão", palavra_ja: "Japonês", palavra_zh: "Chinês", classe_pt: "Classe"},
+  header: {rank_en: "Nº", palavra_pt: "Português", palavra_en: "Inglês", palavra_es: "Espanhol", palavra_fr: "Francês", palavra_it: "Italiano", palavra_de: "Alemão", palavra_ja: "Japonês", palavra_zh: "Chinês (Mandarim)", classe_pt: "Classe"},
   format: {rank_en: num, palavra_en: celula("en"), palavra_es: celula("es"), palavra_fr: celula("fr"), palavra_it: celula("it"), palavra_de: celula("de"), palavra_ja: celula("ja"), palavra_zh: celula("zh")},
   width: {rank_en: 56},
   sort: "rank_en",
@@ -84,11 +95,11 @@ Inputs.table(busca, {
 Um cartão por conceito: na frente, a palavra em português; no verso, as sete línguas, cada uma com a pronúncia e a marca de semelhança com o português, e lidas em voz alta pelo Anki. Os cartões novos seguem a ordem de frequência e têm identificadores fixos, como os baralhos da seção [Vocabulário](../vocabulario/anki).
 
 ```js
-html`<p><a class="botao" href=${baralho.href} download="poliglota.apkg">Baixar o baralho Poliglota (${num(conceitos.filter((d) => d.palavra_pt).length)} conceitos)</a></p>`
+html`<p><a class="botao" href=${baralho.href} download=${escrita === TRADICIONAL ? "poliglota-tradicional.apkg" : "poliglota.apkg"}>Baixar o baralho Poliglota (${num(conceitos.filter((d) => d.palavra_pt).length)} conceitos)</a></p>`
 ```
 
 ```js
-const exportar = view(Inputs.button(`Baixar os ${num(busca.length)} conceitos filtrados (.txt para o Anki)`, {value: null, reduce: () => baixar("poliglota.txt", tsvPoliglota(busca))}));
+const exportar = view(Inputs.button(`Baixar os ${num(busca.length)} conceitos filtrados (.txt para o Anki)`, {value: null, reduce: () => baixar(escrita === TRADICIONAL ? "poliglota-tradicional.txt" : "poliglota.txt", tsvPoliglota(vistos))}));
 ```
 
 <p class="muted small">O verso lê as sete palavras em sequência; para ouvir uma de cada vez, desligue a reprodução automática nas opções do baralho e clique no ícone de som de cada língua.</p>

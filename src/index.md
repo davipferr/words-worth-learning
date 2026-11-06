@@ -4,7 +4,7 @@ toc: false
 
 # Palavras que valem a pena
 
-<p class="lede">Quais palavras aprender primeiro, e quanto do que você já sabe serve para a próxima língua? Contamos as palavras de centenas de milhões de falas de filmes e séries em inglês, espanhol, francês, italiano, alemão, japonês e chinês, e comparamos o vocabulário das sete línguas com o português.</p>
+<p class="lede">Quais palavras aprender primeiro, e quanto do que você já sabe serve para a próxima língua? Contamos as palavras de centenas de milhões de falas de filmes e séries em inglês, espanhol, francês, italiano, alemão, japonês e chinês (mandarim), e comparamos o vocabulário das sete línguas com o português.</p>
 
 ```js
 import {parquet} from "./components/parquet.js";
@@ -17,7 +17,7 @@ const vantagem = rows(await parquet(FileAttachment("data/poliglota/vantagem.parq
 ```js
 const em1000 = resumo.linguas.map((r) => r.cobertura_em["1000"]);
 const doPt = vantagem.filter((d) => d.origem === "pt").sort((a, b) => b.reconhecivel - a.reconhecivel);
-const nome = {en: "inglês", es: "espanhol", fr: "francês", it: "italiano", de: "alemão", ja: "japonês", zh: "chinês"};
+const nome = {en: "inglês", es: "espanhol", fr: "francês", it: "italiano", de: "alemão", ja: "japonês", zh: "chinês (mandarim)"};
 ```
 
 <div class="grid grid-cols-2">

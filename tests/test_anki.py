@@ -61,3 +61,21 @@ def test_poliglota_deck_has_one_note_per_concept_with_portuguese():
     flds = notes[0][0].split("\x1f")
     assert flds[0] == "casa" and "igual ao português" in flds[5] and flds[6] == "casa"
     assert anki.poliglota_guid("house", "noun") == anki.poliglota_guid("house", "noun")
+
+
+def test_renamed_language_keeps_deck_id_and_fields():
+    zh = LANGS["zh"]
+    assert "Mandarim" in anki.deck_name(zh, (1, 500))
+    assert anki.deck_id(zh, (1, 500)) == anki._int(f"{anki.ROOT_DECK}::Chinês::0001–0500") % (1 << 31)
+    assert {"Chines", "ChinesTexto"} <= {f["name"] for f in anki.poliglota_model().fields}
+
+
+def test_traditional_deck_rewrites_the_same_notes():
+    zh = LANGS["zh"]
+    r = row(1, "说") | {"lema_trad": "說", "frase": "他说话", "frase_trad": "他說話", "forma": "说", "forma_trad": "說"}
+    trad = anki.em_tradicional(r)
+    assert anki.fields(trad, zh)[0] == "說"
+    assert "<b>說</b>" in anki.fields(trad, zh)[5]
+    assert anki.fields(r, zh)[0] == "说"
+    assert anki.note(trad, zh, anki.model(zh)).guid == anki.note(r, zh, anki.model(zh)).guid
+    assert anki.file_name(zh, (1, 500), tradicional=True) == "zh-tradicional-0001-0500.apkg"

@@ -3,4 +3,4 @@
 from pipeline import frames
 from pipeline.io import emit_parquet
 
-emit_parquet(frames.falsos_amigos())
+emit_parquet(frames.pares_com_tradicional(frames.falsos_amigos()))
