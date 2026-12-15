@@ -15,6 +15,8 @@ import {naEscrita, seletorEscrita, TRADICIONAL} from "../components/escrita.js";
 const palavras = rows(await parquet(FileAttachment("../data/palavras.parquet")));
 const frasesBrutas = rows(await parquet(FileAttachment("../data/frases.parquet")));
 const resumo = await FileAttachment("../data/resumo.json").json();
+// Meanings for the .apkg's back, loaded on the first download only.
+const conceitosArquivo = FileAttachment("../data/poliglota/conceitos.parquet");
 ```
 
 ```js
@@ -77,12 +79,13 @@ const metas = ["50", "80", "90"].map((m) => {
 ```
 
 ```js
+const faixas = new Map([["Todas (1–5.000)", [1, 5000]], ...metas, ["1–500", [1, 500]], ["501–1.000", [501, 1000]], ["1.001–2.000", [1001, 2000]], ["2.001–3.000", [2001, 3000]], ["3.001–5.000", [3001, 5000]]]);
 const filtros = view(
   Inputs.form(
     {
       // "Selecione" (null) means every class, and picking it again clears the filter.
       classe: Inputs.select([null, ...classes], {label: "Classe", format: (c) => c ?? "Selecione"}),
-      faixa: Inputs.select(new Map([["Todas (1–5.000)", [1, 5000]], ...metas, ["1–500", [1, 500]], ["501–1.000", [501, 1000]], ["1.001–2.000", [1001, 2000]], ["2.001–3.000", [2001, 3000]], ["3.001–5.000", [3001, 5000]]]), {label: "Posição"}),
+      faixa: Inputs.select(faixas, {label: "Posição"}),
       frase: Inputs.toggle({label: "Só com frase de exemplo"})
     },
     {template: (inputs) => html`<div class="filtros">${Object.values(inputs)}</div>`}
@@ -94,7 +97,9 @@ const filtros = view(
 const filtradas = daLingua.filter(
   (d) => d.rank >= filtros.faixa[0] && d.rank <= filtros.faixa[1] && (!filtros.classe || d.classe_pt === filtros.classe) && (!filtros.frase || d.frase)
 );
-const busca = view(Inputs.search(filtradas, {placeholder: "Buscar palavra ou definição…", columns: ["lema", "palavra_trad", "formas", "definicao"], format: resultados, width: 340}));
+// Kept apart to read what was typed (for the .apkg's file name).
+const buscaInput = Inputs.search(filtradas, {placeholder: "Buscar palavra ou definição…", columns: ["lema", "palavra_trad", "formas", "definicao"], format: resultados, width: 340});
+const busca = view(buscaInput);
 ```
 
 ```js
@@ -147,7 +152,7 @@ p
 
 ## Levar para o Anki
 
-As ${num(busca.length)} palavras filtradas acima podem ir para o Anki num baralho (.apkg) montado na hora, no seu navegador. Basta abrir o arquivo no Anki (ou **Arquivo → Importar**): os cartões vão para o baralho *${lingua.nome} › Listas exportadas*. A frente do cartão tem uma frase de exemplo com a palavra em destaque, lida em voz alta pela voz do aparelho (no Android, a do Google); o verso, a tradução da frase (na língua escolhida em **Tradução das frases**, no alto da página) e a palavra com sua posição em frequência. Quando o Tatoeba não tem a frase traduzida nessa língua, o verso mostra *(sem tradução no Tatoeba)*, para você procurar a tradução. Palavras sem nenhuma frase de exemplo ficam com a palavra na frente, também lida em voz alta, e a pronúncia e as definições no verso. Para os baralhos prontos, com leitura em voz alta, veja [Baralhos Anki](./anki).
+As ${num(busca.length)} palavras filtradas acima podem ir para o Anki num baralho (.apkg) montado na hora, no seu navegador. Basta abrir o arquivo no Anki (ou **Arquivo → Importar**): os cartões vão para o baralho *${lingua.nome} › Listas exportadas*. A frente do cartão tem uma frase de exemplo com a palavra em destaque, lida em voz alta pela voz do aparelho (no Android, a do Google); o verso, a tradução da frase (na língua escolhida em **Tradução das frases**, no alto da página), uma lista com cada palavra da frase e o que ela significa, como nas frases criativas, e a palavra com sua posição em frequência. O significado vem do português (ou da língua da tradução) quando a palavra está nos conceitos da seção Poliglota; senão, da primeira definição do Wiktionary, em inglês. Quando o Tatoeba não tem a frase traduzida nessa língua, o verso mostra *(sem tradução no Tatoeba)*, para você procurar a tradução. Palavras sem nenhuma frase de exemplo ficam com a palavra na frente, também lida em voz alta, e a pronúncia e as definições no verso. Para os baralhos prontos, com leitura em voz alta, veja [Baralhos Anki](./anki).
 
 ```js
 const doCartao = frasesDosCartoes(frases, lingua, traducaoEm.codigo);
@@ -169,13 +174,67 @@ aviso()
 ```
 
 ```js
-const exportar = view(
-  Inputs.button(`Baixar ${num(busca.length)} palavras (.apkg para o Anki)`, {
-    value: null,
-    reduce: async () =>
-      baixarBlob(`palavras-${lingua.codigo}-${traducaoEm.codigo}${lingua.codigo === "zh" && escrita === TRADICIONAL ? "-tradicional" : ""}.apkg`, await apkgAnki(vistas, frases, lingua, traducaoEm.codigo))
-  })
-);
+// Loaded once, on the first download.
+let conceitosPromessa;
+const carregarConceitos = () => (conceitosPromessa ??= parquet(conceitosArquivo).then(rows));
+```
+
+```js
+/** The download's name says what is in it: "Inglês - meta 80% (1-432) - só verbo - tradução em português.apkg". */
+function nomeDoArquivo() {
+  const rotulo = [...faixas].find(([, v]) => v === filtros.faixa)?.[0] ?? `${filtros.faixa[0]}–${filtros.faixa[1]}`;
+  const faixa = rotulo.replace(/;[^)]*\)/, ")").replace(/^(Meta|Todas)/, (m) => m.toLowerCase());
+  const q = buscaInput.querySelector("input")?.value.trim();
+  const partes = [
+    lingua.nome.replace(/ \(.*\)/, ""),
+    faixa,
+    filtros.classe && `só ${filtros.classe}`,
+    filtros.frase && "só com frase",
+    q && `busca ${q}`,
+    traducaoEm.codigo === lingua.codigo ? "sem tradução" : `tradução em ${traducaoEm.nome.toLowerCase()}`,
+    lingua.codigo === "zh" && escrita === TRADICIONAL && "tradicional"
+  ];
+  // Characters Windows refuses in file names; the en dash reads oddly in some file managers.
+  return partes.filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, "").replace(/–/g, "-") + ".apkg";
+}
+
+// A plain button, not Inputs.button: it shows the progress and stays disabled
+// until the file has been handed to the browser.
+const botaoApkg = (() => {
+  const rotulo = `Baixar ${num(busca.length)} palavras (.apkg para o Anki)`;
+  const botao = html`<button class="baixar-apkg" disabled=${busca.length === 0}>${rotulo}</button>`;
+  const estado = html`<span class="muted small" role="status"></span>`;
+  const mostrar = (texto) => botao.replaceChildren(html`<span class="girando" aria-hidden="true"></span>`, texto);
+  botao.onclick = async () => {
+    botao.disabled = true;
+    botao.setAttribute("aria-busy", "true");
+    estado.textContent = "";
+    mostrar("Preparando…");
+    try {
+      const todas = naEscrita(daLingua, escrita, "palavra", "frase", "forma");
+      const conceitos = await carregarConceitos();
+      const blob = await apkgAnki(vistas, frases, lingua, traducaoEm.codigo, {
+        todas,
+        conceitos,
+        tradicional: escrita === TRADICIONAL,
+        progresso: (x) => mostrar(`Gerando… ${Math.round(x * 100)}%`)
+      });
+      baixarBlob(nomeDoArquivo(), blob);
+    } catch (erro) {
+      console.error(erro);
+      estado.textContent = "Não deu para gerar o arquivo. Tente de novo.";
+    } finally {
+      botao.textContent = rotulo;
+      botao.removeAttribute("aria-busy");
+      botao.disabled = busca.length === 0;
+    }
+  };
+  return html`<div class="exportar">${botao}${estado}</div>`;
+})();
+```
+
+```js
+botaoApkg
 ```
 
 <p class="muted small">Cada palavra tem um identificador fixo: importar de novo uma lista que já foi importada atualiza os cartões existentes (e mantém o histórico de revisões) em vez de duplicá-los. Os cartões das listas usam um tipo de nota próprio e não se misturam com os dos baralhos prontos.</p>
@@ -192,8 +251,8 @@ lingua.codigo === "en"
       <h3>Frases criativas: meta 80% do inglês</h3>
       <p>Uma frase escrita à mão para cada uma das ${num(para["80"])} palavras que cobrem 80% do inglês falado, no lugar das frases curtas do Tatoeba. A frente tem a frase em inglês, com a palavra em destaque; o verso, a tradução e uma explicação das palavras e expressões da frase.</p>
       <p class="botoes">
-        <a class="botao" href=${criativasApkg.href} download="frases-criativas-en-80.apkg">Baixar baralho com áudio (.apkg)</a>
-        <a class="botao secundario" href=${criativasTxt.href} download="frases-criativas-en-80.txt">Baixar como texto (.txt)</a>
+        <a class="botao" href=${criativasApkg.href} download="Inglês - frases criativas - meta 80% (1-432).apkg">Baixar baralho com áudio (.apkg)</a>
+        <a class="botao secundario" href=${criativasTxt.href} download="Inglês - frases criativas - meta 80% (1-432).txt">Baixar como texto (.txt)</a>
       </p>
       <p class="muted small"><strong>.apkg:</strong> abra o arquivo no Anki (ou <strong>Arquivo → Importar</strong>). A frase é lida em voz alta assim que o cartão aparece, com a voz do aparelho: no Android (AnkiDroid), a voz do Google. <strong>.txt:</strong> importa no tipo de nota <strong>Básico</strong> (<strong>Arquivo → Importar</strong>), sem áudio, porque o Básico não tem leitura em voz alta.</p>
     </div>`
@@ -209,6 +268,12 @@ lingua.codigo === "en"
 .definicoes { max-width: 48rem; padding-left: 1.3rem; }
 .frase { margin: 0.4rem 0 0.8rem; max-width: 48rem; }
 .frase b { color: var(--theme-foreground-focus); }
+.exportar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.baixar-apkg { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 18rem; justify-content: center; padding: 0.45rem 0.9rem; border-radius: 6px; border: 1px solid var(--theme-foreground-focus); background: var(--theme-foreground-focus); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.baixar-apkg:disabled { opacity: 0.6; cursor: progress; }
+.baixar-apkg:disabled:not([aria-busy]) { cursor: not-allowed; }
+.girando { width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: girar 0.7s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
 .criativas { max-width: 48rem; }
 .criativas h3 { margin-top: 0; }
 .botoes { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }

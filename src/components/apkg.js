@@ -20,7 +20,8 @@ const MODEL_ID = 1726449300;
 const VOZES = {en: "en_US", es: "es_ES", fr: "fr_FR", it: "it_IT", de: "de_DE", ja: "ja_JP", zh: "zh_CN"};
 const ORDEM = ["en", "es", "fr", "it", "de", "ja", "zh"];
 
-const FIELDS = ["Frase", "Traducao", "Palavra", "Classe", "IPA", "Definicao", "Posicao"];
+// New fields go at the end: Anki maps an updated note type's fields by position.
+const FIELDS = ["Frase", "Traducao", "Palavra", "Classe", "IPA", "Definicao", "Posicao", "Explicacao"];
 
 const front = (v) => `{{#Frase}}<div class="frase">{{Frase}}</div>
 {{tts ${v}:Frase}}{{/Frase}}{{^Frase}}<div class="palavra">{{Palavra}}</div>
@@ -30,8 +31,9 @@ const front = (v) => `{{#Frase}}<div class="frase">{{Frase}}</div>
 const BACK = `{{FrontSide}}
 <hr id="answer">
 {{#Frase}}<div class="traducao">{{Traducao}}</div>{{/Frase}}
+{{#Explicacao}}<div class="explicacao">{{Explicacao}}</div>{{/Explicacao}}
 {{^Frase}}{{#IPA}}<div class="ipa">{{IPA}}</div>{{/IPA}}<div class="definicao">{{Definicao}}</div>{{/Frase}}
-<div class="posicao"><b>{{Palavra}}</b> · {{Classe}} · {{Posicao}}</div>`;
+<div class="posicao"><b>{{Palavra}}</b>{{#Frase}}{{#IPA}} · {{IPA}}{{/IPA}}{{/Frase}} · {{Classe}} · {{Posicao}}</div>`;
 
 const CSS = `.card { font-family: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 18px;
   text-align: center; color: #1b1b1a; background: #fbfbf9; line-height: 1.45; padding: 0 12px; }
@@ -46,6 +48,13 @@ const CSS = `.card { font-family: "IBM Plex Sans", -apple-system, "Segoe UI", Ro
 .nightMode .ipa { color: #6da7ec; }
 .definicao { text-align: left; max-width: 34em; margin: 10px auto; }
 .definicao ol { margin: 0; padding-left: 1.3em; }
+.explicacao { text-align: left; max-width: 34em; margin: 12px auto; font-size: 16px; }
+.explicacao ul { margin: 0; padding-left: 1.3em; }
+.explicacao li { margin: 2px 0; }
+.explicacao b { color: #2a78d6; }
+.nightMode .explicacao b { color: #6da7ec; }
+.explicacao .lema, .explicacao .cl { color: #7a7974; font-size: 14px; }
+.explicacao .en { color: #7a7974; }
 .posicao { font-size: 13px; color: #7a7974; margin-top: 12px; }`;
 
 // genanki's apkg_schema.py.
@@ -96,6 +105,90 @@ export function destacar(frase, forma) {
   return texto.replace(re, (m) => `<b>${m}</b>`);
 }
 
+// ------------------------------------------------- explaining the sentence
+//
+// The back lists the sentence's words that are in the language's frequency
+// list, like the hand-written decks do: "form (word) = meaning · class". The
+// meaning comes from the Poliglota concepts (the same concept's word in the
+// translation language); without one, the word's first Wiktionary sense.
+
+const CJK = /[぀-ヿ㐀-鿿]/;
+const MAX_ITENS = 8;
+const apostrofo = (s) => s.replace(/’/g, "'").toLowerCase();
+
+/** Lower-cased form -> its most frequent word, from each word's lemma, display form and common forms. */
+export function mapaDeFormas(palavras) {
+  const mapa = new Map();
+  for (const p of [...palavras].sort((a, b) => a.rank - b.rank)) {
+    for (const f of [p.lema, p.palavra, ...(p.formas || "").split(", ")]) {
+      const k = f && apostrofo(f.trim());
+      if (k && !mapa.has(k)) mapa.set(k, p);
+    }
+  }
+  return mapa;
+}
+
+/** "lemma|class" and "lemma" -> the concept's word in language `codigo`. */
+export function significados(conceitos, lingua, codigo, tradicional = false) {
+  const out = new Map();
+  if (codigo === lingua.codigo) return out;
+  const coluna = codigo === "zh" && tradicional ? "palavra_zh_trad" : `palavra_${codigo}`;
+  for (const c of conceitos) {
+    const palavra = c[`palavra_${lingua.codigo}`];
+    const sentido = c[coluna];
+    if (!palavra || !sentido) continue;
+    for (const k of [`${palavra}|${c.classe}`, palavra]) if (!out.has(k)) out.set(k, sentido);
+  }
+  return out;
+}
+
+/** The sentence's words in order: runs of letters (an apostrophe starts a new
+ * one: "I'm" -> "I", "'m"), or for Chinese and Japanese the longest known form. */
+function pedacos(texto, mapa) {
+  if (!CJK.test(texto)) return texto.match(/['’]?[\p{L}\p{M}]+/gu) ?? [];
+  const out = [];
+  for (let i = 0; i < texto.length; ) {
+    let achou = 0;
+    for (let n = Math.min(6, texto.length - i); n > 0; n--) {
+      if (mapa.has(texto.slice(i, i + n))) {
+        achou = n;
+        break;
+      }
+    }
+    if (achou) out.push(texto.slice(i, i + achou));
+    i += achou || 1;
+  }
+  return out;
+}
+
+function sentidoDe(p, sentidos) {
+  const s = sentidos.get(`${p.lema}|${p.classe}`) ?? sentidos.get(p.lema);
+  if (s) return esc(s);
+  const g = (p.definicao || "").split(" · ")[0];
+  return g ? `<span class="en">${esc(g.length > 80 ? g.slice(0, 79) + "…" : g)}</span>` : "";
+}
+
+function item(forma, p, sentidos) {
+  const lema = apostrofo(forma) !== apostrofo(p.palavra) ? ` <span class="lema">(${esc(p.palavra)})</span>` : "";
+  const sentido = sentidoDe(p, sentidos);
+  return `<li><b>${esc(forma)}</b>${lema}${sentido ? ` = ${sentido}` : ""} <span class="cl">· ${esc(p.classe_pt)}</span></li>`;
+}
+
+/** The back's word list: the card's word first, then the sentence's other known words. */
+export function explicar(f, alvo, mapa, sentidos) {
+  const vistos = new Set([alvo.lema]);
+  const itens = [item(f?.forma || alvo.palavra, alvo, sentidos)];
+  for (const pedaco of f ? pedacos(f.texto, mapa) : []) {
+    if (itens.length >= MAX_ITENS) break;
+    const k = apostrofo(pedaco);
+    const p = mapa.get(k) ?? mapa.get(k.replace(/^'/, ""));
+    if (!p || vistos.has(p.lema)) continue;
+    vistos.add(p.lema);
+    itens.push(item(pedaco, p, sentidos));
+  }
+  return `<ul>${itens.join("")}</ul>`;
+}
+
 function modelo(lingua, deckId, agora) {
   const v = VOZES[lingua.codigo] ?? "en_US";
   return {
@@ -120,9 +213,14 @@ function modelo(lingua, deckId, agora) {
 }
 
 /** One note per word: its card sentence (from frasesDosCartoes) on the front,
- * the translation into `codigo` behind; the word and its definitions when it
- * has no sentence. Returns the .apkg as a Blob. */
-export async function apkgAnki(palavras, frases, lingua, codigo = "pt") {
+ * the translation into `codigo` and the sentence's words explained behind; the
+ * word and its definitions when it has no sentence. `todas`: every word of the
+ * language (to explain the sentence's other words); `conceitos`: the Poliglota
+ * concepts (meanings); `progresso(fração)` is called while it works, and the
+ * work yields now and then so the page can repaint. Returns a Blob. */
+export async function apkgAnki(palavras, frases, lingua, codigo = "pt", {todas = palavras, conceitos = [], tradicional = false, progresso = () => {}} = {}) {
+  const mapa = mapaDeFormas(todas);
+  const sentidos = significados(conceitos, lingua, codigo, tradicional);
   const doCartao = frasesDosCartoes(frases, lingua, codigo);
   const agora = Math.floor(Date.now() / 1000);
   let proximoId = Date.now();
@@ -139,7 +237,12 @@ export async function apkgAnki(palavras, frases, lingua, codigo = "pt") {
     ]);
     const nota = db.prepare("INSERT INTO notes VALUES (?, ?, ?, ?, -1, ?, ?, ?, 0, 0, '')");
     const cartao = db.prepare("INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, '')");
-    for (const p of [...palavras].sort((a, b) => a.rank - b.rank)) {
+    const lista = [...palavras].sort((a, b) => a.rank - b.rank);
+    for (const [i, p] of lista.entries()) {
+      if (i % 250 === 0) {
+        progresso(i / lista.length);
+        await new Promise((r) => setTimeout(r));
+      }
       const f = doCartao.get(p.lema);
       const t = f && traducao(f, codigo);
       const defs = (p.definicao || "").split(" · ").filter(Boolean);
@@ -150,7 +253,8 @@ export async function apkgAnki(palavras, frases, lingua, codigo = "pt") {
         esc(p.classe_pt),
         esc(p.ipa),
         defs.length > 1 ? `<ol>${defs.map((g) => `<li>${esc(g)}</li>`).join("")}</ol>` : esc(defs[0]),
-        `nº ${p.rank} em frequência`
+        `nº ${p.rank} em frequência`,
+        explicar(f, p, mapa, sentidos)
       ].map((c) => c.replace(/[\x1f]/g, " "));
       const tags = ` wwl::${lingua.codigo} classe::${p.classe_pt.replace(/ /g, "_")} `;
       // Own GUIDs (not the .txt export's, a Basic note): one note per word and
@@ -163,6 +267,7 @@ export async function apkgAnki(palavras, frases, lingua, codigo = "pt") {
     }
     nota.free();
     cartao.free();
+    progresso(1);
     const zip = new JSZip();
     zip.file("collection.anki2", db.export());
     zip.file("media", "{}");
