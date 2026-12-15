@@ -8,7 +8,8 @@ toc: false
 ```js
 import {parquet} from "../components/parquet.js";
 import {destaque, GENEROS, LINGUAS, num, num1, pct, pctd, resultados, rows} from "../components/format.js";
-import {tsvAnki, baixar, frasesDosCartoes, traducao} from "../components/exportar.js";
+import {frasesDosCartoes, traducao} from "../components/exportar.js";
+import {apkgAnki, baixarBlob} from "../components/apkg.js";
 import {naEscrita, seletorEscrita, TRADICIONAL} from "../components/escrita.js";
 
 const palavras = rows(await parquet(FileAttachment("../data/palavras.parquet")));
@@ -146,7 +147,7 @@ p
 
 ## Levar para o Anki
 
-As ${num(busca.length)} palavras filtradas acima podem ir para o Anki num arquivo de texto. No Anki, use **Arquivo → Importar**, escolha o tipo de nota **Básico** e um baralho. A frente do cartão tem uma frase de exemplo com a palavra; o verso, a tradução da frase (na língua escolhida em **Tradução das frases**, no alto da página) e a palavra em destaque com sua posição em frequência. Quando o Tatoeba não tem a frase traduzida nessa língua, o verso mostra *(without translation)*, para você procurar a tradução. Palavras sem nenhuma frase de exemplo ficam com a palavra na frente e as definições no verso. Para os baralhos prontos, com leitura em voz alta, veja [Baralhos Anki](./anki).
+As ${num(busca.length)} palavras filtradas acima podem ir para o Anki num baralho (.apkg) montado na hora, no seu navegador. Basta abrir o arquivo no Anki (ou **Arquivo → Importar**): os cartões vão para o baralho *${lingua.nome} › Listas exportadas*. A frente do cartão tem uma frase de exemplo com a palavra em destaque, lida em voz alta pela voz do aparelho (no Android, a do Google); o verso, a tradução da frase (na língua escolhida em **Tradução das frases**, no alto da página) e a palavra com sua posição em frequência. Quando o Tatoeba não tem a frase traduzida nessa língua, o verso mostra *(sem tradução no Tatoeba)*, para você procurar a tradução. Palavras sem nenhuma frase de exemplo ficam com a palavra na frente, também lida em voz alta, e a pronúncia e as definições no verso. Para os baralhos prontos, com leitura em voz alta, veja [Baralhos Anki](./anki).
 
 ```js
 const doCartao = frasesDosCartoes(frases, lingua, traducaoEm.codigo);
@@ -157,9 +158,9 @@ const semTraducao = busca.filter((d) => doCartao.has(d.lema) && !traducao(doCart
 // well): a block that displays nothing keeps showing its previous output.
 const aviso = () =>
   traducaoEm.codigo === lingua.codigo
-    ? html`<div class="warning">As frases de exemplo já estão em ${lingua.nome}, e o Tatoeba não traduz uma frase para a própria língua: nenhuma frase terá tradução. No Anki, o verso dos cartões com frase mostra "(without translation)".</div>`
+    ? html`<div class="warning">As frases de exemplo já estão em ${lingua.nome}, e o Tatoeba não traduz uma frase para a própria língua: nenhuma frase terá tradução. No Anki, o verso dos cartões com frase mostra "(sem tradução no Tatoeba)".</div>`
     : semTraducao
-      ? html`<div class="warning">${num(semTraducao)} das ${num(busca.length)} palavras filtradas têm frase de exemplo sem tradução em ${traducaoEm.nome} no Tatoeba. No Anki, o verso delas mostra "(without translation)".</div>`
+      ? html`<div class="warning">${num(semTraducao)} das ${num(busca.length)} palavras filtradas têm frase de exemplo sem tradução em ${traducaoEm.nome} no Tatoeba. No Anki, o verso delas mostra "(sem tradução no Tatoeba)".</div>`
       : html`<span></span>`;
 ```
 
@@ -168,10 +169,16 @@ aviso()
 ```
 
 ```js
-const exportar = view(Inputs.button(`Baixar ${num(busca.length)} palavras (.txt para o Anki)`, {value: null, reduce: () => baixar(`palavras-${lingua.codigo}-${traducaoEm.codigo}${lingua.codigo === "zh" && escrita === TRADICIONAL ? "-tradicional" : ""}.txt`, tsvAnki(vistas, frases, lingua, traducaoEm.codigo))}));
+const exportar = view(
+  Inputs.button(`Baixar ${num(busca.length)} palavras (.apkg para o Anki)`, {
+    value: null,
+    reduce: async () =>
+      baixarBlob(`palavras-${lingua.codigo}-${traducaoEm.codigo}${lingua.codigo === "zh" && escrita === TRADICIONAL ? "-tradicional" : ""}.apkg`, await apkgAnki(vistas, frases, lingua, traducaoEm.codigo))
+  })
+);
 ```
 
-<p class="muted small">O arquivo usa os cabeçalhos de importação do Anki (2.1.55 ou mais novo, ou AnkiDroid 2.17+): campos em HTML, separados por tabulação, e um identificador fixo por palavra. Importar de novo uma lista que já foi importada atualiza os cartões existentes em vez de duplicá-los.</p>
+<p class="muted small">Cada palavra tem um identificador fixo: importar de novo uma lista que já foi importada atualiza os cartões existentes (e mantém o histórico de revisões) em vez de duplicá-los. Os cartões das listas usam um tipo de nota próprio e não se misturam com os dos baralhos prontos.</p>
 
 ```js
 // Hand-written sentences (pipeline/frases_criativas/en-80.tsv), English only.
@@ -188,7 +195,7 @@ lingua.codigo === "en"
         <a class="botao" href=${criativasApkg.href} download="frases-criativas-en-80.apkg">Baixar baralho com áudio (.apkg)</a>
         <a class="botao secundario" href=${criativasTxt.href} download="frases-criativas-en-80.txt">Baixar como texto (.txt)</a>
       </p>
-      <p class="muted small"><strong>.apkg:</strong> abra o arquivo no Anki (ou <strong>Arquivo → Importar</strong>). A frase é lida em voz alta assim que o cartão aparece, com a voz do aparelho: no Android (AnkiDroid), a voz do Google. <strong>.txt:</strong> importa no tipo de nota <strong>Básico</strong>, como a lista acima, mas sem áudio, porque o Básico não tem leitura em voz alta.</p>
+      <p class="muted small"><strong>.apkg:</strong> abra o arquivo no Anki (ou <strong>Arquivo → Importar</strong>). A frase é lida em voz alta assim que o cartão aparece, com a voz do aparelho: no Android (AnkiDroid), a voz do Google. <strong>.txt:</strong> importa no tipo de nota <strong>Básico</strong> (<strong>Arquivo → Importar</strong>), sem áudio, porque o Básico não tem leitura em voz alta.</p>
     </div>`
   : html`<span></span>`
 ```

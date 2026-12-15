@@ -64,7 +64,7 @@ html`<div class="grid grid-cols-${Math.min(linguas.length, 4)}">${linguas.map((l
   </div>
   <div class="card">
     <h3>Monte a sua própria lista</h3>
-    <p>Em <a href="./palavras">Palavras</a>, filtre por classe (só verbos, só substantivos…), faixa de frequência ou busca, veja as frases de exemplo e exporte a seleção num arquivo de texto que o Anki importa. Os dados também podem ser consultados com <a href="../sql">SQL no navegador</a>.</p>
+    <p>Em <a href="./palavras">Palavras</a>, filtre por classe (só verbos, só substantivos…), faixa de frequência ou busca, veja as frases de exemplo e exporte a seleção num baralho .apkg, com leitura em voz alta, que abre direto no Anki. Os dados também podem ser consultados com <a href="../sql">SQL no navegador</a>.</p>
   </div>
 </div>
 

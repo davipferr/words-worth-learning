@@ -126,7 +126,7 @@ html`<div class="cartoes">
 
 Cada cartão tem um identificador fixo, calculado a partir da língua e da palavra. Quando os dados forem atualizados, baixe o baralho de novo e importe: o Anki reconhece os cartões que você já tem, atualiza o conteúdo e mantém o histórico de revisões. Se uma palavra mudar de faixa, o cartão continua no baralho onde já está.
 
-<div class="tip">Quer só verbos, só substantivos ou uma faixa diferente? Em <a href="./palavras">Palavras</a> você filtra a lista e exporta a seleção num arquivo de texto que o Anki importa.</div>
+<div class="tip">Quer só verbos, só substantivos ou uma faixa diferente? Em <a href="./palavras">Palavras</a> você filtra a lista e exporta a seleção num baralho .apkg, com leitura em voz alta, que abre direto no Anki.</div>
 
 <style>
 .baralhos ul { list-style: none; padding: 0; margin: 0.5rem 0; }

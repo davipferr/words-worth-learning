@@ -1,4 +1,4 @@
-// Export a word selection as an Anki text import file.
+// Anki text import files (the Poliglota concepts) and helpers shared with apkg.js.
 //
 // Anki (2.1.55+) reads "#key:value" header lines at the top of a text file:
 // tab-separated, HTML fields, and a GUID column so re-importing the same list
@@ -29,34 +29,6 @@ export function frasesDosCartoes(frases, lingua, codigo) {
     if (!atual || (!traducao(atual, codigo) && traducao(f, codigo))) out.set(f.lema, f);
   }
   return out;
-}
-
-/** `codigo`: the language the sentences are translated into on the back. */
-export function tsvAnki(palavras, frases, lingua, codigo = "pt") {
-  const doCartao = frasesDosCartoes(frases, lingua, codigo);
-  const linhas = [...CABECALHO];
-  for (const p of [...palavras].sort((a, b) => a.rank - b.rank)) {
-    const f = doCartao.get(p.lema);
-    // Example sentence in front, its translation behind (or a note to look it
-    // up), plus which word the card is about. Words without any example fall
-    // back to word / definitions.
-    const rodape = `<div style="opacity:.6;font-size:.8em"><b>${esc(p.palavra)}</b> · nº ${p.rank} em frequência</div>`;
-    let frente, verso;
-    if (f) {
-      const t = traducao(f, codigo);
-      frente = `<div style="font-size:1.5em">${esc(f.texto)}</div>`;
-      verso = `<div style="font-size:1.5em">${t ? esc(t) : `<i style="opacity:.6">(without translation)</i>`}</div>${rodape}`;
-    } else {
-      const defs = (p.definicao || "").split(" · ").map((g) => `<li>${esc(g)}</li>`).join("");
-      frente = `<div style="font-size:2em">${esc(p.palavra)}</div><div style="opacity:.6">${esc(p.classe_pt)}</div>`;
-      verso = `<ol style="text-align:left">${defs}</ol>${rodape}`;
-    }
-    const tags = [`wwl::${lingua.codigo}`, `classe::${p.classe_pt.replace(/ /g, "_")}`].join(" ");
-    // One note per translation language: a Spanish-through-English list doesn't
-    // overwrite the Spanish-through-Portuguese cards (whose GUIDs predate the choice).
-    linhas.push([frente, verso, tags, codigo === "pt" ? `${p.guid}-txt` : `${p.guid}-txt-${codigo}`].map(campo).join("\t"));
-  }
-  return linhas.join("\n") + "\n";
 }
 
 /** Download a text file built in the browser. */
