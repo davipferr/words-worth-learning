@@ -218,14 +218,19 @@ function modelo(lingua, deckId, agora) {
  * language (to explain the sentence's other words); `conceitos`: the Poliglota
  * concepts (meanings); `progresso(fração)` is called while it works, and the
  * work yields now and then so the page can repaint. Returns a Blob. */
-export async function apkgAnki(palavras, frases, lingua, codigo = "pt", {todas = palavras, conceitos = [], tradicional = false, progresso = () => {}} = {}) {
+export async function apkgAnki(palavras, frases, lingua, codigo = "pt", {lista = "Lista exportada", todas = palavras, conceitos = [], tradicional = false, progresso = () => {}} = {}) {
   const mapa = mapaDeFormas(todas);
   const sentidos = significados(conceitos, lingua, codigo, tradicional);
   const doCartao = frasesDosCartoes(frases, lingua, codigo);
   const agora = Math.floor(Date.now() / 1000);
   let proximoId = Date.now();
-  const deckNome = `${ROOT_DECK}::${lingua.nome}::Listas exportadas`;
+  // One deck per list ("Meta 80% (1-432) - tradução em português"); "::" would nest it.
+  const deckNome = `${ROOT_DECK}::${lingua.nome}::${lista.replace(/::/g, ":")}`;
   const deckId = idDe(deckNome);
+  // Notes are per list too: a word in two lists is two notes, one in each
+  // deck (Anki never moves an existing note's cards to another deck), and
+  // re-importing the same list updates its own notes.
+  const daLista = deckId.toString(36);
   const mdl = modelo(lingua, deckId, agora);
   const deck = {...DEFAULT_DECK, id: deckId, name: deckNome, desc: "Palavras exportadas da página Palavras, com frase de exemplo e leitura em voz alta.", extendNew: 0, usn: -1};
 
@@ -257,9 +262,9 @@ export async function apkgAnki(palavras, frases, lingua, codigo = "pt", {todas =
         explicar(f, p, mapa, sentidos)
       ].map((c) => c.replace(/[\x1f]/g, " "));
       const tags = ` wwl::${lingua.codigo} classe::${p.classe_pt.replace(/ /g, "_")} `;
-      // Own GUIDs (not the .txt export's, a Basic note): one note per word and
-      // translation language, never colliding with the ready-made decks.
-      const guid = codigo === "pt" ? `${p.guid}-apkg` : `${p.guid}-apkg-${codigo}`;
+      // Own GUIDs: one note per word, translation language and list, never
+      // colliding with the ready-made decks.
+      const guid = `${p.guid}-apkg-${codigo}-${daLista}`;
       const nid = proximoId++;
       nota.run([nid, guid, Number(mdl.id), agora, tags, campos.join("\x1f"), String(p.rank).padStart(5, "0")]);
       // due = rank: Anki introduces new cards in ascending "due" order.

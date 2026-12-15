@@ -152,7 +152,7 @@ p
 
 ## Levar para o Anki
 
-As ${num(busca.length)} palavras filtradas acima podem ir para o Anki num baralho (.apkg) montado na hora, no seu navegador. Basta abrir o arquivo no Anki (ou **Arquivo → Importar**): os cartões vão para o baralho *${lingua.nome} › Listas exportadas*. A frente do cartão tem uma frase de exemplo com a palavra em destaque, lida em voz alta pela voz do aparelho (no Android, a do Google); o verso, a tradução da frase (na língua escolhida em **Tradução das frases**, no alto da página), uma lista com cada palavra da frase e o que ela significa, como nas frases criativas, e a palavra com sua posição em frequência. O significado vem do português (ou da língua da tradução) quando a palavra está nos conceitos da seção Poliglota; senão, da primeira definição do Wiktionary, em inglês. Quando o Tatoeba não tem a frase traduzida nessa língua, o verso mostra *(sem tradução no Tatoeba)*, para você procurar a tradução. Palavras sem nenhuma frase de exemplo ficam com a palavra na frente, também lida em voz alta, e a pronúncia e as definições no verso. Para os baralhos prontos, com leitura em voz alta, veja [Baralhos Anki](./anki).
+As ${num(busca.length)} palavras filtradas acima podem ir para o Anki num baralho (.apkg) montado na hora, no seu navegador. Basta abrir o arquivo no Anki (ou **Arquivo → Importar**): cada lista vai para um baralho próprio, com o mesmo nome do arquivo (*${lingua.nome} › Meta 80% (1-432) - tradução em português*, por exemplo). Uma palavra que está em duas listas vira um cartão em cada baralho: as listas não se misturam. A frente do cartão tem uma frase de exemplo com a palavra em destaque, lida em voz alta pela voz do aparelho (no Android, a do Google); o verso, a tradução da frase (na língua escolhida em **Tradução das frases**, no alto da página), uma lista com cada palavra da frase e o que ela significa, como nas frases criativas, e a palavra com sua posição em frequência. O significado vem do português (ou da língua da tradução) quando a palavra está nos conceitos da seção Poliglota; senão, da primeira definição do Wiktionary, em inglês. Quando o Tatoeba não tem a frase traduzida nessa língua, o verso mostra *(sem tradução no Tatoeba)*, para você procurar a tradução. Palavras sem nenhuma frase de exemplo ficam com a palavra na frente, também lida em voz alta, e a pronúncia e as definições no verso. Para os baralhos prontos, com leitura em voz alta, veja [Baralhos Anki](./anki).
 
 ```js
 const doCartao = frasesDosCartoes(frases, lingua, traducaoEm.codigo);
@@ -180,13 +180,12 @@ const carregarConceitos = () => (conceitosPromessa ??= parquet(conceitosArquivo)
 ```
 
 ```js
-/** The download's name says what is in it: "Inglês - meta 80% (1-432) - só verbo - tradução em português.apkg". */
-function nomeDoArquivo() {
+/** What the list holds, for the file and its Anki deck: "meta 80% (1-432) - só verbo - tradução em português". */
+function descricaoDaLista() {
   const rotulo = [...faixas].find(([, v]) => v === filtros.faixa)?.[0] ?? `${filtros.faixa[0]}–${filtros.faixa[1]}`;
   const faixa = rotulo.replace(/;[^)]*\)/, ")").replace(/^(Meta|Todas)/, (m) => m.toLowerCase());
   const q = buscaInput.querySelector("input")?.value.trim();
   const partes = [
-    lingua.nome.replace(/ \(.*\)/, ""),
     faixa,
     filtros.classe && `só ${filtros.classe}`,
     filtros.frase && "só com frase",
@@ -195,7 +194,7 @@ function nomeDoArquivo() {
     lingua.codigo === "zh" && escrita === TRADICIONAL && "tradicional"
   ];
   // Characters Windows refuses in file names; the en dash reads oddly in some file managers.
-  return partes.filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, "").replace(/–/g, "-") + ".apkg";
+  return partes.filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, "").replace(/–/g, "-");
 }
 
 // A plain button, not Inputs.button: it shows the progress and stays disabled
@@ -213,13 +212,15 @@ const botaoApkg = (() => {
     try {
       const todas = naEscrita(daLingua, escrita, "palavra", "frase", "forma");
       const conceitos = await carregarConceitos();
+      const lista = descricaoDaLista();
       const blob = await apkgAnki(vistas, frases, lingua, traducaoEm.codigo, {
+        lista: lista[0].toUpperCase() + lista.slice(1),
         todas,
         conceitos,
         tradicional: escrita === TRADICIONAL,
         progresso: (x) => mostrar(`Gerando… ${Math.round(x * 100)}%`)
       });
-      baixarBlob(nomeDoArquivo(), blob);
+      baixarBlob(`${lingua.nome.replace(/ \(.*\)/, "")} - ${lista}.apkg`, blob);
     } catch (erro) {
       console.error(erro);
       estado.textContent = "Não deu para gerar o arquivo. Tente de novo.";
