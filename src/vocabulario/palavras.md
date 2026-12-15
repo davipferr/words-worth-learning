@@ -173,6 +173,26 @@ const exportar = view(Inputs.button(`Baixar ${num(busca.length)} palavras (.txt 
 
 <p class="muted small">O arquivo usa os cabeçalhos de importação do Anki (2.1.55 ou mais novo, ou AnkiDroid 2.17+): campos em HTML, separados por tabulação, e um identificador fixo por palavra. Importar de novo uma lista que já foi importada atualiza os cartões existentes em vez de duplicá-los.</p>
 
+```js
+// Hand-written sentences (pipeline/frases_criativas/en-80.tsv), English only.
+const criativasApkg = FileAttachment("../data/frases-criativas-en-80.apkg");
+const criativasTxt = FileAttachment("../data/frases-criativas-en-80.txt");
+```
+
+```js
+lingua.codigo === "en"
+  ? html`<div class="card criativas">
+      <h3>Frases criativas: meta 80% do inglês</h3>
+      <p>Uma frase escrita à mão para cada uma das ${num(para["80"])} palavras que cobrem 80% do inglês falado, no lugar das frases curtas do Tatoeba. A frente tem a frase em inglês, com a palavra em destaque; o verso, a tradução e uma explicação das palavras e expressões da frase.</p>
+      <p class="botoes">
+        <a class="botao" href=${criativasApkg.href} download="frases-criativas-en-80.apkg">Baixar baralho com áudio (.apkg)</a>
+        <a class="botao secundario" href=${criativasTxt.href} download="frases-criativas-en-80.txt">Baixar como texto (.txt)</a>
+      </p>
+      <p class="muted small"><strong>.apkg:</strong> abra o arquivo no Anki (ou <strong>Arquivo → Importar</strong>). A frase é lida em voz alta assim que o cartão aparece, com a voz do aparelho: no Android (AnkiDroid), a voz do Google. <strong>.txt:</strong> importa no tipo de nota <strong>Básico</strong>, como a lista acima, mas sem áudio, porque o Básico não tem leitura em voz alta.</p>
+    </div>`
+  : html`<span></span>`
+```
+
 <style>
 .filtros { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: flex-start; }
 .filtros form { margin: 0; }
@@ -182,4 +202,9 @@ const exportar = view(Inputs.button(`Baixar ${num(busca.length)} palavras (.txt 
 .definicoes { max-width: 48rem; padding-left: 1.3rem; }
 .frase { margin: 0.4rem 0 0.8rem; max-width: 48rem; }
 .frase b { color: var(--theme-foreground-focus); }
+.criativas { max-width: 48rem; }
+.criativas h3 { margin-top: 0; }
+.botoes { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.criativas a.botao { display: inline-block; padding: 0.45rem 0.9rem; border-radius: 6px; background: var(--theme-foreground-focus); color: #fff; font-weight: 600; text-decoration: none; }
+.criativas a.botao.secundario { background: none; color: var(--theme-foreground-focus); border: 1px solid var(--theme-foreground-focus); }
 </style>
